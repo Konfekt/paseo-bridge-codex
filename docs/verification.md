@@ -4,24 +4,27 @@ This file describes what the automated checks cover for the current dependency s
 
 ## Supported versions
 
-| Component                   | Verified                                                          | Accepted                                                                                                                                                                  | Rejected                                        |
-| --------------------------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
-| Codex CLI and shared daemon | 0.164.0 – 0.171.x (the contract tests run on 0.171.0 and 0.164.0) | Newer releases and pre-releases above 0.164.0, with a one-time warning per component and version                                                                          | Below 0.164.0, and 0.164.0 pre-releases         |
-| Paseo host                  | 0.17.1 (locked helper and host version) and 0.16.2                | Any version matching `>=0.14.0`, including pre-releases, because Paseo also checks the stable core version; versions above 0.17.x and pre-releases log a one-time warning | Below 0.14.0 (Paseo refuses to load the plugin) |
+| Component                   | Verified                                                                   | Accepted                                                                                                                                                                  | Rejected                                        |
+| --------------------------- | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| Codex CLI and shared daemon | 0.164.0 – 0.172.x (the contract tests run on 0.172.0, 0.171.0 and 0.164.0) | Newer releases and pre-releases above 0.164.0, with a one-time warning per component and version                                                                          | Below 0.164.0, and 0.164.0 pre-releases         |
+| Paseo host                  | 0.17.1 (locked helper and host version) and 0.16.2                         | Any version matching `>=0.14.0`, including pre-releases, because Paseo also checks the stable core version; versions above 0.17.x and pre-releases log a one-time warning | Below 0.14.0 (Paseo refuses to load the plugin) |
 
 `src/protocol.ts` holds the version policy (`CODEX_MIN_VERSION`, `CODEX_TESTED_VERSION`, `PASEO_MIN_VERSION`, `PASEO_TESTED_VERSION`). `paseo-plugin.json` holds the Paseo requirement that Paseo enforces itself. `tests/version.test.ts` checks that these constants match the manifest and the pinned packages. The `@getpaseo/*` runtime helpers and the `@openai/codex` devDependency are pinned in `package.json` and the lockfile.
 
-### Codex 0.171.x compared with the minimum
+### Codex 0.172.x compared with the minimum
 
-Between 0.164.0 and 0.171.x, the app-server methods the bridge calls (`initialize`, `thread/list`, `thread/loaded/list`, `thread/read`, `thread/resume`, `thread/items/list`, `thread/turns/list`, `turn/start`, `turn/steer`, `turn/interrupt`, `thread/unsubscribe`) only gained optional fields:
+Between 0.164.0 and 0.172.x, the app-server methods the bridge calls (`initialize`, `thread/list`, `thread/loaded/list`, `thread/read`, `thread/resume`, `thread/items/list`, `thread/turns/list`, `turn/start`, `turn/steer`, `turn/interrupt`, `thread/unsubscribe`) only gained optional fields:
 - `thread/list` accepts `attachedToThreadId`, `includeAttachedThreads` and `currentAccountOnly` filters. The defaults keep ordinary listings unchanged.
 - `Thread` carries `attachedToThreadId`.
 - `thread/items/list` accepts an opt-in `deferOutput`, and entries may carry `outputDeferred`. The bridge does not request deferral, so outputs stay inline.
+- `Thread` carries `daybreakProgramPropagationEnrolled`, and `thread/start` accepts the same opt-out. The bridge sends neither.
 - `agentMessage` items carry an optional `moderation.display` hint for how Codex Chat presents a recovered answer; 0.170 reshaped it into versioned `show`, `hide` and `block` variants. The bridge does not read it and shows the item text.
 
 The methods behind the [slash commands](../README.md#slash-commands) (`thread/sample`, `thread/compact/start`, `review/start`, `thread/name/set`, `thread/goal/get|set|clear`, `thread/settings/update` with `collaborationMode` or `permissions`, `collaborationMode/list`, `permissionProfile/list`, `thread/memoryMode/set`, `account/rateLimits/read`, `mcpServerStatus/list`, `skills/list`, `hooks/list`, `plugin/list`, `thread/backgroundTerminals/list|clean`) exist in 0.164.0 with the same required parameters. Two differences matter:
 - `thread/sample` gained `allowInProgressTurn` in 0.171, so a side question during a running turn needs 0.171; 0.164 rejects it and the bridge says so.
 - `hooks/list` in 0.171 rejects a request that names both `threadId` and `cwds`; the bridge sends only `threadId`.
+
+`thread/sample` also accepts an optional `model`; the bridge leaves it out, so `/btw` uses the thread's model. New `codexErrorInfo` values only add detail to failures whose message the bridge already shows. Codex's terminal command list and `/init` prompt are the same in 0.171 and 0.172.
 
 The control socket (`$CODEX_HOME/app-server-control/app-server-control.sock`), `codex app-server proxy --sock`, thread and turn status values, and the async-question reply envelope are unchanged.
 

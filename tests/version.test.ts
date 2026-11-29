@@ -14,10 +14,20 @@ import {
 
 describe("Codex version gate", () => {
   it("verifies the tested range, accepts newer releases tentatively and rejects older ones", () => {
-    for (const version of ["0.164.0", "0.165.0", "0.169.1", "0.170.0", "0.171.0", "0.171.3"])
+    for (const version of [
+      "0.164.0",
+      "0.165.0",
+      "0.169.1",
+      "0.170.0",
+      "0.171.0",
+      "0.171.3",
+      "0.172.0",
+      "0.172.4",
+    ])
       expect(codexSupport(version)).toBe("verified");
     for (const version of [
-      "0.172.0",
+      "0.173.0",
+      "0.173.0-alpha.2",
       "0.172.0-alpha.13",
       "0.170.0-alpha.4.2",
       "0.165.0-alpha.1.1",
@@ -27,18 +37,18 @@ describe("Codex version gate", () => {
       expect(codexSupport(version)).toBe("tentative");
     for (const version of ["0.163.9", "0.164.0-alpha.11.1", "0.1.2505172116x", "", "latest"])
       expect(codexSupport(version)).toBe("unsupported");
-    expect(isSupportedCodexVersion("0.172.0")).toBe(true);
+    expect(isSupportedCodexVersion("0.173.0")).toBe(true);
     expect(isSupportedCodexVersion("0.163.0")).toBe(false);
   });
 
   it("warns once per component and tentative version", () => {
     const warn = vi.fn();
-    expect(warnTentativeCodex("Codex CLI", "0.171.0", warn)).toBeUndefined();
-    const message = warnTentativeCodex("Codex CLI", "0.172.0", warn);
-    expect(message).toContain("Codex CLI 0.172.0 is newer than the tested range");
-    expect(message).toContain("0.164.0 to 0.171.x");
-    warnTentativeCodex("Codex CLI", "0.172.0", warn);
-    warnTentativeCodex("Shared Codex daemon", "0.172.0", warn);
+    expect(warnTentativeCodex("Codex CLI", "0.172.0", warn)).toBeUndefined();
+    const message = warnTentativeCodex("Codex CLI", "0.173.0", warn);
+    expect(message).toContain("Codex CLI 0.173.0 is newer than the tested range");
+    expect(message).toContain("0.164.0 to 0.172.x");
+    warnTentativeCodex("Codex CLI", "0.173.0", warn);
+    warnTentativeCodex("Shared Codex daemon", "0.173.0", warn);
     expect(warn).toHaveBeenCalledTimes(2);
   });
 
