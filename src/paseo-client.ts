@@ -114,7 +114,10 @@ export async function connectPaseoHost(
               ),
           ),
         async load(agentId) {
-          await client.fetchAgentTimeline(agentId, { direction: "tail", limit: 1 });
+          // Listing commands starts a stored agent's session on every supported host; since
+          // Paseo 0.19 a timeline read is served from host-stored history without loading it.
+          const { error } = await client.listCommands(agentId);
+          if (error) throw new Error(error);
         },
         async activate(agentId) {
           await client.invokePluginRpc(PLUGIN_ID, "activate", { agentId });

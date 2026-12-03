@@ -103,7 +103,7 @@ export function createBridgeProvider(
       const thread = attachments.get(agentId);
       if (!thread)
         throw new Error(
-          "Codex attachment is not loaded; fetch its Paseo timeline before activation",
+          "Codex attachment is not loaded; open the agent in Paseo before activation",
         );
       return thread.activate();
     },

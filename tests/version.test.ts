@@ -23,11 +23,14 @@ describe("Codex version gate", () => {
       "0.171.3",
       "0.172.0",
       "0.172.4",
+      "0.173.0",
+      "0.173.2",
     ])
       expect(codexSupport(version)).toBe("verified");
     for (const version of [
-      "0.173.0",
-      "0.173.0-alpha.2",
+      "0.174.0",
+      "0.174.0-alpha.2",
+      "0.173.0-alpha.1",
       "0.172.0-alpha.13",
       "0.170.0-alpha.4.2",
       "0.165.0-alpha.1.1",
@@ -37,18 +40,18 @@ describe("Codex version gate", () => {
       expect(codexSupport(version)).toBe("tentative");
     for (const version of ["0.163.9", "0.164.0-alpha.11.1", "0.1.2505172116x", "", "latest"])
       expect(codexSupport(version)).toBe("unsupported");
-    expect(isSupportedCodexVersion("0.173.0")).toBe(true);
+    expect(isSupportedCodexVersion("0.174.0")).toBe(true);
     expect(isSupportedCodexVersion("0.163.0")).toBe(false);
   });
 
   it("warns once per component and tentative version", () => {
     const warn = vi.fn();
-    expect(warnTentativeCodex("Codex CLI", "0.172.0", warn)).toBeUndefined();
-    const message = warnTentativeCodex("Codex CLI", "0.173.0", warn);
-    expect(message).toContain("Codex CLI 0.173.0 is newer than the tested range");
-    expect(message).toContain("0.164.0 to 0.172.x");
-    warnTentativeCodex("Codex CLI", "0.173.0", warn);
-    warnTentativeCodex("Shared Codex daemon", "0.173.0", warn);
+    expect(warnTentativeCodex("Codex CLI", "0.173.0", warn)).toBeUndefined();
+    const message = warnTentativeCodex("Codex CLI", "0.174.0", warn);
+    expect(message).toContain("Codex CLI 0.174.0 is newer than the tested range");
+    expect(message).toContain("0.164.0 to 0.173.x");
+    warnTentativeCodex("Codex CLI", "0.174.0", warn);
+    warnTentativeCodex("Shared Codex daemon", "0.174.0", warn);
     expect(warn).toHaveBeenCalledTimes(2);
   });
 
@@ -86,13 +89,24 @@ describe("Codex version gate", () => {
 describe("Paseo host version warning", () => {
   it("warns once for newer or pre-release hosts and stays quiet otherwise", () => {
     const warn = vi.fn();
-    for (const version of ["0.14.0", "0.15.4", "0.16.2", "0.17.1", "0.17.9", null, undefined, ""])
+    for (const version of [
+      "0.14.0",
+      "0.15.4",
+      "0.16.2",
+      "0.17.1",
+      "0.18.2",
+      "0.19.1",
+      "0.19.9",
+      null,
+      undefined,
+      "",
+    ])
       expect(warnTentativePaseo(version, warn)).toBeUndefined();
-    expect(warnTentativePaseo("0.18.0", warn)).toContain(
-      "Paseo host 0.18.0 is newer than the tested range (0.14.0 to 0.17.x)",
+    expect(warnTentativePaseo("0.20.0", warn)).toContain(
+      "Paseo host 0.20.0 is newer than the tested range (0.14.0 to 0.19.x)",
     );
-    expect(warnTentativePaseo("0.18.0-beta.1", warn)).toContain("is a pre-release");
-    warnTentativePaseo("0.18.0", warn);
+    expect(warnTentativePaseo("0.20.0-beta.1", warn)).toContain("is a pre-release");
+    warnTentativePaseo("0.20.0", warn);
     expect(warn).toHaveBeenCalledTimes(2);
   });
 });
