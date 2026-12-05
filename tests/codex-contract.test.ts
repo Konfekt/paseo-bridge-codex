@@ -15,6 +15,7 @@ import {
 import { AGENT_ID_ENV, CAPABILITIES, createBridgeProvider } from "../src/provider.js";
 import { connectRpc } from "../src/rpc.js";
 import { AttachedThread } from "../src/thread.js";
+import { isSharedDaemon, threadLockHolder } from "../src/writer-lock.js";
 import { type RealCodex, startRealCodex } from "./real-codex.js";
 
 function cliVersionAtLeast(version: string, minimum: string): boolean {
@@ -36,37 +37,45 @@ async function releaseOf(real: RealCodex): Promise<string> {
   return version;
 }
 
-/** The error an embedded `codex app-server`, as `codex resume` runs without the daemon, returns. */
-async function embeddedResumeError(real: RealCodex, threadId: string): Promise<string | undefined> {
+/** A private `codex app-server` over stdio, as `codex resume` runs without the shared daemon. */
+async function startEmbedded(real: RealCodex) {
   const child = spawnProcess(real.codex, ["app-server"], { env: real.env, stdio: "pipe" });
+  const replies = new Map<number, (message: Record<string, unknown>) => void>();
+  let buffer = "";
+  let nextId = 1;
+  child.stdout.setEncoding("utf8");
+  child.stdout.on("data", (chunk: string) => {
+    buffer += chunk;
+    for (let end = buffer.indexOf("\n"); end >= 0; end = buffer.indexOf("\n")) {
+      const message = JSON.parse(buffer.slice(0, end)) as Record<string, unknown>;
+      buffer = buffer.slice(end + 1);
+      if (typeof message["id"] === "number") replies.get(message["id"])?.(message);
+    }
+  });
+  child.stderr.resume();
+  const call = (method: string, params: unknown) =>
+    new Promise<Record<string, unknown>>((resolve) => {
+      const id = nextId++;
+      replies.set(id, resolve);
+      child.stdin.write(`${JSON.stringify({ id, method, params })}\n`);
+    });
+  await call("initialize", {
+    clientInfo: { name: "codex-tui", version: "0" },
+    capabilities: { experimentalApi: true },
+  });
+  child.stdin.write(`${JSON.stringify({ method: "initialized", params: {} })}\n`);
+  return { pid: child.pid, call, close: () => terminateProcess(child) };
+}
+
+/** The error a private server gets when it resumes a thread. */
+async function embeddedResumeError(real: RealCodex, threadId: string): Promise<string | undefined> {
+  const embedded = await startEmbedded(real);
   try {
-    const replies = new Map<number, (message: Record<string, unknown>) => void>();
-    let buffer = "";
-    child.stdout.setEncoding("utf8");
-    child.stdout.on("data", (chunk: string) => {
-      buffer += chunk;
-      for (let end = buffer.indexOf("\n"); end >= 0; end = buffer.indexOf("\n")) {
-        const message = JSON.parse(buffer.slice(0, end)) as Record<string, unknown>;
-        buffer = buffer.slice(end + 1);
-        if (typeof message["id"] === "number") replies.get(message["id"])?.(message);
-      }
-    });
-    child.stderr.resume();
-    const call = (id: number, method: string, params: unknown) =>
-      new Promise<Record<string, unknown>>((resolve) => {
-        replies.set(id, resolve);
-        child.stdin.write(`${JSON.stringify({ id, method, params })}\n`);
-      });
-    await call(1, "initialize", {
-      clientInfo: { name: "codex-tui", version: "0" },
-      capabilities: { experimentalApi: true },
-    });
-    child.stdin.write(`${JSON.stringify({ method: "initialized", params: {} })}\n`);
-    const reply = await call(2, "thread/resume", { threadId });
+    const reply = await embedded.call("thread/resume", { threadId });
     return z.object({ error: z.object({ message: z.string() }).optional() }).parse(reply).error
       ?.message;
   } finally {
-    await terminateProcess(child);
+    await embedded.close();
   }
 }
 
@@ -460,6 +469,12 @@ test("released Codex continues a thread created in Paseo from the terminal, and 
       expect(await embeddedResumeError(real, threadId)).toBe(
         `thread ${threadId} already has an active writer`,
       );
+      // `/status` names the shared daemon as the thread's writer.
+      const holder = await threadLockHolder(join(real.temp, "home"), threadId);
+      if (holder !== undefined) {
+        expect(holder?.pid).toBe(real.daemon.pid);
+        expect(holder && isSharedDaemon(holder)).toBe(true);
+      }
 
       // The terminal resumes the same thread on the shared daemon, as `codex resume <id>` does.
       const { client: terminal } = await real.connect("codex-tui", version);
@@ -485,6 +500,71 @@ test("released Codex continues a thread created in Paseo from the terminal, and 
       await connection.close();
     }
   } finally {
+    await real.close();
+  }
+}, 60_000);
+
+test("released Codex names the private server that holds a thread Paseo tries to open", async () => {
+  const real = await startRealCodex();
+  const embedded = await startEmbedded(real);
+  try {
+    await releaseOf(real);
+    // A terminal running without the shared daemon owns this thread.
+    const started = z
+      .object({ result: z.object({ thread: z.object({ id: z.string() }) }) })
+      .parse(await embedded.call("thread/start", { cwd: real.temp, ephemeral: false }));
+    const threadId = started.result.thread.id;
+    await embedded.call("turn/start", {
+      threadId,
+      input: [{ type: "text", text: "From a private terminal", text_elements: [] }],
+    });
+    await vi.waitFor(() => expect(real.modelRequests).toHaveLength(1), { timeout: 15_000 });
+    const holder = await threadLockHolder(join(real.temp, "home"), threadId);
+    if (holder !== undefined) {
+      expect(holder?.pid).toBe(embedded.pid);
+      expect(holder && isSharedDaemon(holder)).toBe(false);
+    }
+
+    const bridge = createBridgeProvider(
+      async () => null,
+      { read: async () => new Set<string>(), hide: async () => undefined },
+      () =>
+        connectRpc({
+          command: real.codex,
+          args: ["app-server", "proxy", "--sock", real.socket],
+          env: real.env,
+        }),
+    );
+    const connection = await bridge.registration.connect({
+      versions: [1],
+      capabilities: [...CAPABILITIES],
+      launch: { command: real.codex, args: [], env: real.env },
+    });
+    const events: ProviderEvent[] = [];
+    connection.onEvent((event) => events.push(event));
+    try {
+      await connection.send({
+        type: "session.open",
+        requestId: "open",
+        sessionId: "paseo-session",
+        persistence: { version: 1, data: { threadId, codexHome: join(real.temp, "home") } },
+        history: "replay",
+        config: {
+          cwd: real.temp,
+          env: { [AGENT_ID_ENV]: "agent-1" },
+          persist: true,
+          settings: {},
+          mcpServers: {},
+        },
+      });
+      const failed = JSON.stringify(events.find((event) => event.type === "request.failed"));
+      expect(failed).toContain(`Codex thread ${threadId} is open in `);
+      if (holder !== undefined) expect(failed).toContain(`pid ${embedded.pid}`);
+    } finally {
+      await connection.close();
+    }
+  } finally {
+    await embedded.close();
     await real.close();
   }
 }, 60_000);
