@@ -294,6 +294,7 @@ export function formatStatus(status: {
   effort: string | null;
   goal: unknown;
   tokenUsage: TokenUsage | undefined;
+  writer?: string | undefined;
 }): string {
   const lines = [
     `Thread: ${status.name ? `${status.name} (${status.threadId})` : status.threadId}`,
@@ -301,6 +302,7 @@ export function formatStatus(status: {
     // Codex runs `codex resume` without the shared daemon when given -c, --profile and similar
     // flags, and then finds this thread locked by the daemon; `--remote unix://` always joins it.
     `Continue in a terminal: codex --remote unix:// resume ${status.threadId}`,
+    ...(status.writer ? [status.writer] : []),
     `Model: ${status.model ?? "default"}${status.effort ? ` (reasoning ${status.effort})` : ""}`,
     formatGoal(status.goal),
   ];

@@ -148,6 +148,19 @@ Both sides then share the thread: turns sent from either appear in both, and nei
 Codex lets only one process write a thread. The shared daemon holds every thread the bridge attaches, so a terminal must join through that daemon. If a terminal shows **This conversation is open in another app. Close it there and press R to continue here.**, another Codex process holds the thread:
 - **Codex ran without the shared daemon.** Plain `codex resume <thread-id>` uses the daemon only without `-c` (other than feature flags), `--profile`, `--search`, `--oss`, `--strict-config` or `--no-daemon`, including flags added by a shell alias. With any of them, Codex starts a private server that cannot open the thread. `--remote unix://` connects to the daemon regardless, so use the command above, or move those settings into `config.toml`.
 - **The agent uses Paseo's built-in Codex provider.** Agents created with the provider **Codex**, not **Codex Terminal**, run in Paseo's own Codex process, which holds their threads while Paseo has them open. The bridge cannot share them. Create **Codex Terminal** agents instead; to offer only those, hide the built-in provider by merging `"agents": { "providers": { "codex": { "enabled": false } } }` into Paseo's `config.json`. To move an existing built-in agent's thread to the terminal, archive the agent in Paseo, then choose **Unarchive and resume** in `codex resume <thread-id>`; it then continues in the terminal only.
+- **Another Codex process still has the thread open**, for example an older terminal started without the daemon, the editor extension or the Codex app. Close the thread there, then press **R** or resume it again.
+
+`/status` also names the thread's current writer (on Linux): the shared daemon, as expected, or the process that holds it. If Paseo cannot open a thread for this reason, its error names that process too. To check by hand which case applies:
+
+```sh
+codex app-server daemon version          # the daemon is running, and its version
+T=<thread-id>; L="${CODEX_HOME:-$HOME/.codex}/thread-writer-locks/$T.lock"
+grep " $(stat -c %i "$L") " /proc/locks  # the fifth field is the writer's pid
+ps -o pid,args -p <pid>                  # `app-server --listen unix://` is the shared daemon
+pgrep -af codex                          # other Codex processes, with their flags
+```
+
+If the writer is not the daemon, close that process's session. If it is the daemon and the terminal still refuses, the terminal ran without the daemon: check its flags, aliases and `CODEX_EXEC_SERVER_URL`, and use `codex --remote unix:// resume <thread-id>`.
 
 ## Limits and recovery
 
@@ -162,7 +175,7 @@ Codex lets only one process write a thread. The shared daemon holds every thread
 - **Long histories:** Native history streams in pages of at most 100 items, without a lifetime item/page cutoff or retained full-payload cache in the bridge. Initial import, restart and reconnect preserve complete history. Live updates read dirty turns; question reconciliation and answer admission scan native questions and replies pagewise. Paseo itself retains its timeline in memory; this does not provide lazy mobile history or constant-memory Paseo.
 - **Resources:** Each provider connection allows 128 attachments. Each native history scan has a 60-second deadline, checks attachment cancellation between pages and rejects non-advancing pagination. Exact snapshot deduplication retains IDs and SHA-256 fingerprints, not historical payloads, with a 64 MiB encoded-metadata budget. Fingerprints cannot be evicted safely because Paseo does not preserve identity for every timeline type. Question-scan metadata, hidden-question label keys and updates awaiting manager activation each have an 8 MiB budget. Hidden questions do not consume the 128 visible pending-permission slots. RPC messages and queued writes are bounded at 8 MiB, with 128 pending requests and a 15-second response deadline. Discovery metadata lists remain bounded at 10,000 entries or 200 pages. Resource exhaustion reports an error instead of silently truncating history.
 
-For a missing socket, start normal daemon-backed Codex under the provider's configured `CODEX_HOME`; the bridge never starts a separate execution server. For a version error, align Paseo, the Codex CLI, and the running Codex daemon with the supported releases. Already-open embedded terminals do not switch to the daemon automatically; finish active work, close them, then resume those conversations through daemon-backed Codex. For a stale or deleted thread, archive its Paseo entry; other discoveries continue despite that attachment's error. Discovery failures appear in Paseo's plugin logs; `once` also reports them directly.
+For a missing socket, which the bridge reports as "Codex's shared daemon is not running", start it with `codex app-server daemon start` or by opening `codex`, under the provider's configured `CODEX_HOME`; the bridge never starts a separate execution server. For a version error, align Paseo, the Codex CLI, and the running Codex daemon with the supported releases. Already-open embedded terminals do not switch to the daemon automatically; finish active work, close them, then resume those conversations through daemon-backed Codex. For a stale or deleted thread, archive its Paseo entry; other discoveries continue despite that attachment's error. Discovery failures appear in Paseo's plugin logs; `once` also reports them directly.
 
 ## Development and evidence
 

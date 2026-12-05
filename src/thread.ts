@@ -59,6 +59,7 @@ import {
 } from "./questions.js";
 import { type RpcClient, type RpcMessage, RpcResponseError } from "./rpc.js";
 import { projectItem } from "./timeline.js";
+import { describeLockHolder, isSharedDaemon, threadLockHolder } from "./writer-lock.js";
 
 const SNAPSHOT_DELAY_MS = 75;
 const MAX_PENDING_PERMISSIONS = 128;
@@ -151,6 +152,28 @@ export class AttachedThread {
     this.emitConfig();
   }
 
+  private async lockHolder() {
+    const home = z.object({ codexHome: z.string() }).safeParse(this.persistence.data);
+    return home.success ? threadLockHolder(home.data.codexHome, this.threadId) : undefined;
+  }
+
+  /** Codex's writer error names neither the holder nor the way out; this names both. */
+  private async explainWriterConflict(error: unknown): Promise<unknown> {
+    if (
+      !(error instanceof RpcResponseError && error.message.includes("already has an active writer"))
+    )
+      return error;
+    const holder = await this.lockHolder();
+    const where =
+      holder && !isSharedDaemon(holder)
+        ? `pid ${holder.pid} (${holder.command || "unknown"})`
+        : "another Codex process";
+    return new Error(
+      `Codex thread ${this.threadId} is open in ${where}, not in the shared Codex daemon. Codex lets one process write a thread: close it there, then continue it in a terminal with \`codex --remote unix:// resume ${this.threadId}\` so Paseo and the terminal share it.`,
+      { cause: error },
+    );
+  }
+
   private async readNativeSnapshot(rpc: RpcClient, publishHistory: boolean): Promise<void> {
     this.rpc = rpc;
     this.activeTurn = undefined;
@@ -163,7 +186,13 @@ export class AttachedThread {
         model: z.string().nullish(),
         reasoningEffort: z.string().nullish(),
       })
-      .parse(await rpc.request("thread/resume", { threadId: this.threadId, excludeTurns: true }));
+      .parse(
+        await rpc
+          .request("thread/resume", { threadId: this.threadId, excludeTurns: true })
+          .catch(async (error: unknown) => {
+            throw await this.explainWriterConflict(error);
+          }),
+      );
     if (response.thread.id !== this.threadId) throw new Error("Codex resumed a different thread");
     if (response.thread.canAcceptDirectInput !== true)
       throw new Error("Codex thread does not accept direct input");
@@ -616,6 +645,7 @@ export class AttachedThread {
             effort: this.effort,
             goal,
             tokenUsage: this.tokenUsage,
+            writer: describeLockHolder(await this.lockHolder()),
           }),
         );
       }
