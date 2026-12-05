@@ -250,8 +250,14 @@ export class AttachedThread {
     }
     await this.refresh();
     if (this.activated) return false;
+    // A created agent's first turn can finish before Paseo registers the agent; settle it.
+    const settle = this.publishedTurnId !== undefined;
     this.activated = true;
     if (this.activeTurn) this.emitTurn(this.activeTurn);
+    if (settle) {
+      this.turnStateDirty = true;
+      this.scheduleRefresh();
+    }
     for (const snapshot of this.pendingSnapshots.values())
       this.emit({ type: "timeline.item", sessionId: this.sessionId, ...snapshot });
     this.pendingSnapshots.clear();
@@ -468,13 +474,16 @@ export class AttachedThread {
     // `thread/compact/start` answers without a turn; its turn arrives as a notification.
     const turn =
       response.turn ?? events.find((event) => event.status === "inProgress") ?? events[0];
-    if (clientMessageId !== undefined)
+    if (clientMessageId !== undefined) {
       this.emit({
         type: "session.prompt_result",
         sessionId: this.sessionId,
         clientMessageId,
         result: turn ? { type: "turn", turnId: turn.id } : { type: "completed" },
       });
+      // Paseo now tracks this turn as running, even before activation publishes its events.
+      if (turn) this.publishedTurnId = turn.id;
+    }
     if (events.length) {
       for (const event of events) this.emitTurn(event);
     } else if (response.turn) {

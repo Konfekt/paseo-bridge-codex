@@ -299,6 +299,83 @@ describe("shared-thread provider", () => {
     }
   });
 
+  it("settles the first turn of a created agent that finishes before activation", async () => {
+    const daemon = new NativeDaemon();
+    daemon.activeTurn = null;
+    const originalRequest = daemon.request.bind(daemon);
+    let finished = false;
+    daemon.request = async (method, params) => {
+      if (method === "thread/turns/list" && finished) {
+        daemon.calls.push({ method, params });
+        return {
+          data: [{ id: "remote-turn", status: "completed", items: [], error: null }],
+          nextCursor: null,
+        };
+      }
+      const result = await originalRequest(method, params);
+      if (method === "turn/start") {
+        daemon.emit("turn/started", {
+          threadId,
+          turn: { id: "remote-turn", status: "inProgress", error: null },
+        });
+        finished = true;
+        daemon.emit("turn/completed", {
+          threadId,
+          turn: { id: "remote-turn", status: "completed", error: null },
+        });
+      }
+      return result;
+    };
+    // Paseo registers the agent only after its first prompt has already finished.
+    let register!: () => void;
+    const registered = new Promise<void>((resolve) => {
+      register = resolve;
+    });
+    const bridge = createBridgeProvider(
+      async () => null,
+      { ...visibleQuestions, read: () => registered.then(() => new Set<string>()) },
+      async () => daemon,
+    );
+    const connection = await bridge.registration.connect({
+      versions: [1],
+      capabilities: [...CAPABILITIES],
+      launch,
+    });
+    const events: ProviderEvent[] = [];
+    connection.onEvent((event) => events.push(event));
+    try {
+      const { persistence: _none, ...created } = open;
+      await connection.send(created);
+      await connection.send({
+        type: "session.prompt",
+        sessionId: open.sessionId,
+        prompt: {
+          clientMessageId: "first",
+          delivery: "auto",
+          input: { type: "message", content: [{ type: "text", text: "Hello" }] },
+        },
+      });
+      expect(events).toContainEqual(
+        expect.objectContaining({
+          type: "session.prompt_result",
+          result: { type: "turn", turnId: "remote-turn" },
+        }),
+      );
+      register();
+      await vi.waitFor(() =>
+        expect(events).toContainEqual(
+          expect.objectContaining({
+            type: "session.turn",
+            turnId: "remote-turn",
+            state: "completed",
+          }),
+        ),
+      );
+    } finally {
+      await connection.close();
+    }
+  });
+
   it("attaches an imported thread without starting one or applying Paseo's defaults", async () => {
     const daemon = new NativeDaemon();
     const bridge = createBridgeProvider(

@@ -1,6 +1,7 @@
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { execCommand } from "@getpaseo/plugin/server";
+import { setTimeout as delay } from "node:timers/promises";
+import { execCommand, spawnProcess, terminateProcess } from "@getpaseo/plugin/server";
 import type { ProviderEvent } from "@getpaseo/plugin/server/provider";
 import { expect, test, vi } from "vitest";
 import { z } from "zod";
@@ -33,6 +34,40 @@ async function releaseOf(real: RealCodex): Promise<string> {
   if (!process.env["PBC_CODEX_BINARY"]) expect(version).toBe(CODEX_TESTED_VERSION);
   expect(isSupportedCodexVersion(version)).toBe(true);
   return version;
+}
+
+/** The error an embedded `codex app-server`, as `codex resume` runs without the daemon, returns. */
+async function embeddedResumeError(real: RealCodex, threadId: string): Promise<string | undefined> {
+  const child = spawnProcess(real.codex, ["app-server"], { env: real.env, stdio: "pipe" });
+  try {
+    const replies = new Map<number, (message: Record<string, unknown>) => void>();
+    let buffer = "";
+    child.stdout.setEncoding("utf8");
+    child.stdout.on("data", (chunk: string) => {
+      buffer += chunk;
+      for (let end = buffer.indexOf("\n"); end >= 0; end = buffer.indexOf("\n")) {
+        const message = JSON.parse(buffer.slice(0, end)) as Record<string, unknown>;
+        buffer = buffer.slice(end + 1);
+        if (typeof message["id"] === "number") replies.get(message["id"])?.(message);
+      }
+    });
+    child.stderr.resume();
+    const call = (id: number, method: string, params: unknown) =>
+      new Promise<Record<string, unknown>>((resolve) => {
+        replies.set(id, resolve);
+        child.stdin.write(`${JSON.stringify({ id, method, params })}\n`);
+      });
+    await call(1, "initialize", {
+      clientInfo: { name: "codex-tui", version: "0" },
+      capabilities: { experimentalApi: true },
+    });
+    child.stdin.write(`${JSON.stringify({ method: "initialized", params: {} })}\n`);
+    const reply = await call(2, "thread/resume", { threadId });
+    return z.object({ error: z.object({ message: z.string() }).optional() }).parse(reply).error
+      ?.message;
+  } finally {
+    await terminateProcess(child);
+  }
 }
 
 test("released Codex shares a durable CLI thread across official proxies without transferring daemon ownership", async () => {
@@ -359,9 +394,14 @@ test("released Codex continues a thread created in Paseo from the terminal, and 
   const real = await startRealCodex();
   try {
     const version = await releaseOf(real);
+    // Paseo registers the new agent only after its first turn has finished.
+    let register!: () => void;
+    const registered = new Promise<void>((resolve) => {
+      register = resolve;
+    });
     const bridge = createBridgeProvider(
       async () => null,
-      { read: async () => new Set<string>(), hide: async () => undefined },
+      { read: () => registered.then(() => new Set<string>()), hide: async () => undefined },
       () =>
         connectRpc({
           command: real.codex,
@@ -395,7 +435,6 @@ test("released Codex continues a thread created in Paseo from the terminal, and 
       if (opened?.type !== "session.opened")
         throw new Error(`Not opened: ${JSON.stringify(events)}`);
       const threadId = z.object({ threadId: z.string() }).parse(opened.persistence?.data).threadId;
-      await vi.waitFor(() => expect(bridge.activate("agent-1")).resolves.toBe(false));
       await connection.send({
         type: "session.prompt",
         sessionId: "paseo-session",
@@ -405,10 +444,22 @@ test("released Codex continues a thread created in Paseo from the terminal, and 
           input: { type: "message", content: [{ type: "text", text: "From Paseo" }] },
         },
       });
+      await vi.waitFor(() => expect(real.modelRequests).toHaveLength(1), { timeout: 15_000 });
+      await delay(500);
+      register();
+      await vi.waitFor(() => expect(bridge.activate("agent-1")).resolves.toBe(false));
       const completedTurns = () =>
         events.filter((event) => event.type === "session.turn" && event.state === "completed")
           .length;
+      // The first turn ended before activation, and Paseo still learns that it completed.
       await vi.waitFor(() => expect(completedTurns()).toBe(1), { timeout: 15_000 });
+
+      // `codex resume` without the shared daemon (for example with -c or --profile) runs its own
+      // embedded server, which cannot take over a thread the daemon holds; the TUI then reports
+      // "This conversation is open in another app".
+      expect(await embeddedResumeError(real, threadId)).toBe(
+        `thread ${threadId} already has an active writer`,
+      );
 
       // The terminal resumes the same thread on the shared daemon, as `codex resume <id>` does.
       const { client: terminal } = await real.connect("codex-tui", version);

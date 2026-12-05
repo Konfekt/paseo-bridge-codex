@@ -118,6 +118,7 @@ describe("Codex slash commands", () => {
       [
         "Thread: Work (t1)",
         "Directory: /repo",
+        "Continue in a terminal: codex --remote unix:// resume t1",
         "Model: gpt-x (reasoning high)",
         "No goal is set. Set one with /goal <objective>.",
         "Tokens: 250 in the last request of 1000 (25% of the context window); 900 in total",
