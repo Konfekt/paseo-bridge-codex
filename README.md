@@ -155,7 +155,7 @@ Codex lets only one process write a thread. The shared daemon holds every thread
 ```sh
 codex app-server daemon version          # the daemon is running, and its version
 T=<thread-id>; L="${CODEX_HOME:-$HOME/.codex}/thread-writer-locks/$T.lock"
-grep " $(stat -c %i "$L") " /proc/locks  # the fifth field is the writer's pid
+grep ":$(stat -c %i "$L") " /proc/locks  # the fifth field is the writer's pid
 ps -o pid,args -p <pid>                  # `app-server --listen unix://` is the shared daemon
 pgrep -af codex                          # other Codex processes, with their flags
 ```
