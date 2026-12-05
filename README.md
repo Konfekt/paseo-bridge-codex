@@ -1,6 +1,6 @@
 # paseo-bridge-codex
 
-Share Codex threads between the Codex terminal and unmodified Paseo, including its Android app. A thread started in the terminal appears in Paseo, and a **Codex Terminal** agent created in Paseo is a thread on the same shared daemon that `codex resume <thread-id>` continues in a terminal. Both sides control the same native thread at the same time; neither has to close for the other to continue.
+Share Codex threads between the Codex terminal and unmodified Paseo, including its Android app. A thread started in the terminal appears in Paseo, and a **Codex Terminal** agent created in Paseo is a thread on the same shared daemon that `codex --remote unix:// resume <thread-id>` continues in a terminal ([details](#continuing-a-paseo-agent-in-the-terminal)). Both sides control the same native thread at the same time; neither has to close for the other to continue.
 
 ```
  Codex TUI ----\                         /---- Paseo (desktop, Android)
@@ -86,20 +86,20 @@ Discovery runs inside the Paseo daemon and finds it through `$PASEO_HOME/paseo.p
 
 ## Operation
 
-| Command or action                                     | Result                                                                                          |
-| ----------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| Enable the plugin                                     | Start the host's discovery worker automatically.                                                |
-| `node server/cli.js once`                             | Run one diagnostic discovery pass; exit nonzero if an attachment fails.                         |
-| `node server/cli.js once --paseo-home /absolute/path` | Run that pass against the selected local Paseo home using its existing credentials.             |
-| `node server/cli.js --help`                           | Print CLI usage.                                                                                |
-| New agent in Paseo, provider **Codex Terminal**       | Start a thread on the shared daemon; continue it in a terminal with `codex resume <thread-id>`. |
-| Send text in Paseo                                    | Start a native turn when idle, or steer the admitted active turn.                               |
-| Type a `/command` in Paseo                            | Run a Codex command through the app-server; see [Slash commands](#slash-commands).              |
-| Hide an async question                                | Remove its Paseo card permanently for this attachment, without sending a native answer.         |
-| Close the terminal                                    | Retain the thread in Paseo.                                                                     |
-| Archive the Paseo entry                               | Exclude it from subsequent discovery passes; release its attachment.                            |
-| Disable the plugin                                    | Stop discovery and release bridge connections; leave Codex execution and saved pointers intact. |
-| Restart Paseo with the plugin enabled                 | Restart discovery and activate saved attachments under their original Paseo agent IDs.          |
+| Command or action                                     | Result                                                                                                           |
+| ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| Enable the plugin                                     | Start the host's discovery worker automatically.                                                                 |
+| `node server/cli.js once`                             | Run one diagnostic discovery pass; exit nonzero if an attachment fails.                                          |
+| `node server/cli.js once --paseo-home /absolute/path` | Run that pass against the selected local Paseo home using its existing credentials.                              |
+| `node server/cli.js --help`                           | Print CLI usage.                                                                                                 |
+| New agent in Paseo, provider **Codex Terminal**       | Start a thread on the shared daemon; continue it in a terminal with `codex --remote unix:// resume <thread-id>`. |
+| Send text in Paseo                                    | Start a native turn when idle, or steer the admitted active turn.                                                |
+| Type a `/command` in Paseo                            | Run a Codex command through the app-server; see [Slash commands](#slash-commands).                               |
+| Hide an async question                                | Remove its Paseo card permanently for this attachment, without sending a native answer.                          |
+| Close the terminal                                    | Retain the thread in Paseo.                                                                                      |
+| Archive the Paseo entry                               | Exclude it from subsequent discovery passes; release its attachment.                                             |
+| Disable the plugin                                    | Stop discovery and release bridge connections; leave Codex execution and saved pointers intact.                  |
+| Restart Paseo with the plugin enabled                 | Restart discovery and activate saved attachments under their original Paseo agent IDs.                           |
 
 After installing the package as a CLI, `paseo-bridge-codex` replaces `node server/cli.js`; its default is one pass. For checkout updates, rebuild and run `paseo plugin reload paseo-bridge-codex`.
 
@@ -133,7 +133,21 @@ How answers appear:
 
 Other Codex terminal commands, such as `/diff`, `/new`, `/resume`, `/fork`, `/copy` and `/quit`, are rejected with a message that names the Paseo alternative (for example "Use Paseo's diff view."). `/new`, `/clear`, `/resume` and `/fork` would move a Paseo agent to another thread; create a new Codex Terminal agent in Paseo instead, or start or fork the session in the terminal and let Paseo import it.
 
-The thread ID of a Paseo-created agent is shown by `/status`. Codex writes a thread's rollout with its first turn, so send a first message before resuming the thread in a terminal or restarting Paseo; an empty thread cannot be resumed. Names Codex does not define, such as a path like `/tmp/log`, still reach the model as text.
+Names Codex does not define, such as a path like `/tmp/log`, still reach the model as text.
+
+## Continuing a Paseo agent in the terminal
+
+`/status` in a **Codex Terminal** agent shows the command that opens its thread in a terminal:
+
+```sh
+codex --remote unix:// resume <thread-id>
+```
+
+Both sides then share the thread: turns sent from either appear in both, and neither has to close. Codex writes a thread's rollout with its first turn, so send a first message before resuming the thread in a terminal or restarting Paseo; an empty thread cannot be resumed.
+
+Codex lets only one process write a thread. The shared daemon holds every thread the bridge attaches, so a terminal must join through that daemon. If a terminal shows **This conversation is open in another app. Close it there and press R to continue here.**, another Codex process holds the thread:
+- **Codex ran without the shared daemon.** Plain `codex resume <thread-id>` uses the daemon only without `-c` (other than feature flags), `--profile`, `--search`, `--oss`, `--strict-config` or `--no-daemon`, including flags added by a shell alias. With any of them, Codex starts a private server that cannot open the thread. `--remote unix://` connects to the daemon regardless, so use the command above, or move those settings into `config.toml`.
+- **The agent uses Paseo's built-in Codex provider.** Agents created with the provider **Codex**, not **Codex Terminal**, run in Paseo's own Codex process, which holds their threads while Paseo has them open. The bridge cannot share them. Create **Codex Terminal** agents instead; to offer only those, hide the built-in provider by merging `"agents": { "providers": { "codex": { "enabled": false } } }` into Paseo's `config.json`. To move an existing built-in agent's thread to the terminal, archive the agent in Paseo, then choose **Unarchive and resume** in `codex resume <thread-id>`; it then continues in the terminal only.
 
 ## Limits and recovery
 
