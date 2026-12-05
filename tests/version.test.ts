@@ -25,11 +25,14 @@ describe("Codex version gate", () => {
       "0.172.4",
       "0.173.0",
       "0.173.2",
+      "0.174.0",
+      "0.174.3",
     ])
       expect(codexSupport(version)).toBe("verified");
     for (const version of [
-      "0.174.0",
-      "0.174.0-alpha.2",
+      "0.175.0",
+      "0.175.0-alpha.2",
+      "0.174.0-alpha.1",
       "0.173.0-alpha.1",
       "0.172.0-alpha.13",
       "0.170.0-alpha.4.2",
@@ -46,12 +49,12 @@ describe("Codex version gate", () => {
 
   it("warns once per component and tentative version", () => {
     const warn = vi.fn();
-    expect(warnTentativeCodex("Codex CLI", "0.173.0", warn)).toBeUndefined();
-    const message = warnTentativeCodex("Codex CLI", "0.174.0", warn);
-    expect(message).toContain("Codex CLI 0.174.0 is newer than the tested range");
-    expect(message).toContain("0.164.0 to 0.173.x");
-    warnTentativeCodex("Codex CLI", "0.174.0", warn);
-    warnTentativeCodex("Shared Codex daemon", "0.174.0", warn);
+    expect(warnTentativeCodex("Codex CLI", "0.174.0", warn)).toBeUndefined();
+    const message = warnTentativeCodex("Codex CLI", "0.175.0", warn);
+    expect(message).toContain("Codex CLI 0.175.0 is newer than the tested range");
+    expect(message).toContain("0.164.0 to 0.174.x");
+    warnTentativeCodex("Codex CLI", "0.175.0", warn);
+    warnTentativeCodex("Shared Codex daemon", "0.175.0", warn);
     expect(warn).toHaveBeenCalledTimes(2);
   });
 
