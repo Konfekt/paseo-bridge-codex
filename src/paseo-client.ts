@@ -11,7 +11,6 @@ import {
 import type { AttachedAgent, DiscoveryClient } from "./discovery.js";
 import { PLUGIN_ID, PROVIDER_ID } from "./ids.js";
 import { warnTentativePaseo } from "./protocol.js";
-import { importIntoSessionWorkspace } from "./session-workspace.js";
 
 const DIRECTORY_PAGE_SIZE = 200;
 const MAX_DISCOVERED_SESSIONS = 200;
@@ -99,18 +98,12 @@ export async function connectPaseoHost(
           }
         },
         importSession: (session) =>
-          importIntoSessionWorkspace(
-            {
-              importAgent: (input) => client.importAgent(input),
-              createWorkspace: (input) => client.createWorkspace(input),
-            },
-            session,
-            (error) =>
-              console.error(
-                `Codex discovery could not create a workspace for ${session.providerHandleId}; using the folder workspace:`,
-                error,
-              ),
-          ),
+          client.importAgent({
+            providerId: session.providerId,
+            providerHandleId: session.providerHandleId,
+            cwd: session.cwd,
+            labels: { "bridge.owner": PLUGIN_ID },
+          }),
         async load(agentId) {
           // Listing commands starts a stored agent's session on every supported host; since
           // Paseo 0.19 a timeline read is served from host-stored history without loading it.

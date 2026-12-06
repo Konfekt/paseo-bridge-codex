@@ -57,7 +57,7 @@ Codex must use its shared daemon. Set `daemon_auto_start = true` in the existing
 
 4. Run ordinary daemon-backed `codex` in a workspace and send its first prompt. Once Codex persists the thread, it appears in Paseo as **Codex Terminal**. An empty start screen is not yet resumable and is not imported.
 
-Each imported thread gets its own Paseo workspace in the thread's directory, titled after the thread name or first prompt, so it has its own sidebar entry instead of joining the folder's existing workspace. The workspace ID derives from the thread, so retries and restarts reuse it. Hosts that cannot create the workspace, and threads whose workspace was archived, fall back to the folder workspace.
+Imported threads land in Paseo's workspace for the thread's directory, as for any other agent started there.
 
 Discovery starts with the plugin and requests Paseo's provider snapshot before each pass, because Paseo lists a plugin provider's sessions only after its runtime has connected. It reports an unavailable or failed **Codex Terminal** provider with its diagnostic, repeats every two seconds after a successful pass, and stops when the plugin unloads. If Codex rejects the read of a thread that disappeared after listing, discovery logs it and imports the others; the next pass retries. A broken connection or an invalid protocol response fails visibly. Failed passes retry with a delay capped at 30 seconds. Discovery only imports threads; the provider and the shared Codex daemon relay conversation traffic. Plugin reload and Paseo restart resume discovery automatically.
 
