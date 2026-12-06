@@ -376,6 +376,31 @@ describe("shared-thread provider", () => {
     }
   });
 
+  it("says when Codex's shared daemon is not running instead of a bare proxy error", async () => {
+    const bridge = createBridgeProvider(
+      async () => null,
+      visibleQuestions,
+      async () => {
+        throw new Error("No such file or directory (os error 2)");
+      },
+    );
+    const connection = await bridge.registration.connect({
+      versions: [1],
+      capabilities: [...CAPABILITIES],
+      launch,
+    });
+    const events: ProviderEvent[] = [];
+    connection.onEvent((event) => events.push(event));
+    try {
+      await connection.send(open);
+      const failed = JSON.stringify(events.find((event) => event.type === "request.failed"));
+      expect(failed).toContain(`Codex's shared daemon is not running for CODEX_HOME ${codexHome}`);
+      expect(failed).toContain("codex app-server daemon start");
+    } finally {
+      await connection.close();
+    }
+  });
+
   it("attaches an imported thread without starting one or applying Paseo's defaults", async () => {
     const daemon = new NativeDaemon();
     const bridge = createBridgeProvider(

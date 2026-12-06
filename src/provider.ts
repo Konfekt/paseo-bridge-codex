@@ -1,3 +1,4 @@
+import { access } from "node:fs/promises";
 import { join } from "node:path";
 import { execCommand } from "@getpaseo/plugin/server";
 import {
@@ -224,15 +225,17 @@ function connection(
     if (rpc) return rpc;
     if (connecting) return connecting;
     const pending = (async () => {
+      const socket = join(home, "app-server-control", "app-server-control.sock");
       const client = await factory({
         ...launch,
-        args: [
-          ...launch.args,
-          "app-server",
-          "proxy",
-          "--sock",
-          join(home, "app-server-control", "app-server-control.sock"),
-        ],
+        args: [...launch.args, "app-server", "proxy", "--sock", socket],
+      }).catch(async (error: unknown) => {
+        // `codex app-server proxy` never starts the daemon and reports only a missing file.
+        if (await exists(socket)) throw error;
+        throw new Error(
+          `Codex's shared daemon is not running for CODEX_HOME ${home} (no socket at ${socket}). Start it with \`codex app-server daemon start\`, or by opening \`codex\` in a terminal, with the same CODEX_HOME, then retry.`,
+          { cause: error },
+        );
       });
       client.onMessage((event) => {
         try {
@@ -478,4 +481,13 @@ function connection(
       listeners.clear();
     },
   };
+}
+
+async function exists(path: string): Promise<boolean> {
+  try {
+    await access(path);
+    return true;
+  } catch {
+    return false;
+  }
 }
