@@ -1,6 +1,4 @@
 import { createHash, randomUUID } from "node:crypto";
-import { access } from "node:fs/promises";
-import { join } from "node:path";
 import type {
   ProviderConfigChanges,
   ProviderEvent,
@@ -14,24 +12,11 @@ import { z } from "zod";
 import {
   type BridgeCommandName,
   collaborationModeSettings,
-  formatBackgroundTerminals,
-  formatGoal,
-  formatHooks,
-  formatMcpServers,
   formatModels,
-  formatPermissionProfiles,
-  formatPlugins,
-  formatRateLimits,
-  formatSkills,
   formatStatus,
-  INIT_PROMPT,
-  parseGoalArgs,
   parseReviewTarget,
-  parseToggle,
   parseTokenUsage,
-  permissionProfiles,
   pickModel,
-  pickPermissionProfile,
   routeCommand,
   routeText,
   type SlashRoute,
@@ -65,7 +50,7 @@ type Snapshot = { item: ProviderTimelineItem; timestamp?: string };
 type CommandAnswer = { text: string } | { error: string };
 type SideQuestion = { turnId: string; canceled: boolean };
 /** Commands that start a native Codex turn, so they wait for an active turn to end. */
-const TURN_COMMANDS: ReadonlySet<BridgeCommandName> = new Set(["compact", "review", "init"]);
+const TURN_COMMANDS: ReadonlySet<BridgeCommandName> = new Set(["compact", "review"]);
 type PendingPermission = {
   id: string | number;
   method: string;
@@ -531,14 +516,6 @@ export class AttachedThread {
         return startTurn("thread/compact/start", {});
       case "review":
         return startTurn("review/start", { target: parseReviewTarget(args), delivery: "inline" });
-      case "init": {
-        const exists = await access(join(this.cwd, "AGENTS.md")).then(
-          () => true,
-          () => false,
-        );
-        if (exists) return text(`AGENTS.md already exists in ${this.cwd}; /init leaves it as is.`);
-        return startTurn("turn/start", turnInput(INIT_PROMPT));
-      }
       case "plan": {
         const mode = args === "off" ? "default" : "plan";
         const collaborationMode = collaborationModeSettings(
@@ -571,29 +548,6 @@ export class AttachedThread {
         this.name = args;
         return text(`Renamed the thread to "${args}".`);
       }
-      case "goal": {
-        const action = parseGoalArgs(args);
-        if (action.type === "show")
-          return text(
-            formatGoal(
-              z
-                .object({ goal: z.unknown() })
-                .parse(await rpc.request("thread/goal/get", { threadId })).goal,
-            ),
-          );
-        if (action.type === "clear") {
-          await rpc.request("thread/goal/clear", { threadId, origin: "user" });
-          return text("Cleared the goal.");
-        }
-        const change =
-          action.type === "status"
-            ? { status: action.status }
-            : { objective: action.objective, status: "active" };
-        const { goal } = z
-          .object({ goal: z.unknown() })
-          .parse(await rpc.request("thread/goal/set", { threadId, origin: "user", ...change }));
-        return text(formatGoal(goal));
-      }
       case "status": {
         const { goal } = z
           .object({ goal: z.unknown() })
@@ -610,47 +564,6 @@ export class AttachedThread {
           }),
         );
       }
-      case "usage":
-        return text(formatRateLimits(await rpc.request("account/rateLimits/read", null)));
-      case "permissions": {
-        const profiles = permissionProfiles(
-          await rpc.request("permissionProfile/list", { cwd: this.cwd }),
-        );
-        if (!args) return text(formatPermissionProfiles(profiles));
-        const profile = pickPermissionProfile(profiles, args);
-        if (!profile)
-          return {
-            error: `Codex has no permission profile "${args}".\n${formatPermissionProfiles(profiles)}`,
-          };
-        await rpc.request("thread/settings/update", { threadId, permissions: profile });
-        return text(`Permission profile for the next turns: ${profile}.`);
-      }
-      case "memories": {
-        const enabled = parseToggle(args);
-        if (enabled === undefined) return { error: "Choose /memories on or /memories off." };
-        await rpc.request("thread/memoryMode/set", {
-          threadId,
-          mode: enabled ? "enabled" : "disabled",
-        });
-        return text(`Memories are ${enabled ? "on" : "off"} for this thread.`);
-      }
-      case "mcp":
-        return text(formatMcpServers(await rpc.request("mcpServerStatus/list", { threadId })));
-      case "skills":
-        return text(formatSkills(await rpc.request("skills/list", { cwds: [this.cwd] })));
-      case "hooks":
-        return text(formatHooks(await rpc.request("hooks/list", { threadId })));
-      case "plugins":
-        return text(formatPlugins(await rpc.request("plugin/list", { cwds: [this.cwd] })));
-      case "ps":
-        return text(
-          formatBackgroundTerminals(
-            await rpc.request("thread/backgroundTerminals/list", { threadId }),
-          ),
-        );
-      case "stop":
-        await rpc.request("thread/backgroundTerminals/clean", { threadId });
-        return text("Stopped all background terminals.");
     }
   }
 

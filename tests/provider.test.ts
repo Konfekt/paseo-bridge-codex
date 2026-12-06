@@ -2260,7 +2260,7 @@ describe("slash commands", () => {
       expect(announced).toMatchObject({ sessionId: open.sessionId });
       if (announced?.type !== "session.commands") throw new Error("No commands announced");
       expect(announced.commands.map((entry) => entry.name)).toEqual(
-        expect.arrayContaining(["btw", "compact", "review", "status", "goal", "rename"]),
+        expect.arrayContaining(["btw", "compact", "review", "status", "plan", "rename"]),
       );
 
       const renamed = await command("rename", "Release work");
@@ -2322,22 +2322,22 @@ describe("slash commands", () => {
         }),
       ]);
 
-      // Typed commands arrive as text when Paseo has not listed them; aliases work too.
-      const goal = await text("/goal");
-      expect(goal.events()).toContainEqual(
-        expect.objectContaining({ result: expect.objectContaining({ type: "turn" }) }),
-      );
-
-      const usage = await command("usage");
-      expect(usage.events()).toEqual([
-        expect.objectContaining({
-          type: "session.prompt_result",
-          result: {
-            type: "failed",
-            error: { message: "RPC error -32600: codex account authentication required" },
-          },
-        }),
-      ]);
+      // Commands the bridge no longer runs are rejected whether Paseo sends them as commands or text.
+      for (const submit of [() => text("/goal"), () => command("usage")]) {
+        const gone = await submit();
+        expect(gone.events()).toEqual([
+          expect.objectContaining({
+            result: {
+              type: "failed",
+              error: {
+                message: expect.stringMatching(
+                  /is a Codex terminal command and is not available from Paseo\. Use it in the Codex terminal\./,
+                ),
+              },
+            },
+          }),
+        ]);
+      }
 
       const rejected = await text("/diff");
       expect(rejected.events()).toEqual([
@@ -2369,7 +2369,7 @@ describe("slash commands", () => {
     }
   });
 
-  it("starts native turns for compact, review, init and plan prompts", async () => {
+  it("starts native turns for compact, review and plan prompts", async () => {
     const { daemon, connection, command, called } = await setup(
       {
         "thread/compact/start": () => {
@@ -2441,12 +2441,6 @@ describe("slash commands", () => {
         threadId,
         turn: { id: "remote-turn", status: "completed", error: null },
       });
-
-      const init = await command("init");
-      expect(called("turn/start").at(-1)?.params).toMatchObject({
-        input: [{ type: "text", text: expect.stringContaining("Generate a file named AGENTS.md") }],
-      });
-      expect(init.events()[0]).toMatchObject({ result: { type: "turn" } });
     } finally {
       await connection.close();
     }

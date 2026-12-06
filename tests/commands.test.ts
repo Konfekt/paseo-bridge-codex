@@ -2,23 +2,13 @@ import { describe, expect, it } from "vitest";
 import {
   BRIDGE_COMMANDS,
   collaborationModeSettings,
-  formatBackgroundTerminals,
   formatGoal,
-  formatHooks,
-  formatMcpServers,
   formatModels,
-  formatPermissionProfiles,
-  formatPlugins,
-  formatRateLimits,
-  formatSkills,
   formatStatus,
-  parseGoalArgs,
   parseReviewTarget,
   parseSlash,
-  parseToggle,
   parseTokenUsage,
   pickModel,
-  pickPermissionProfile,
   routeCommand,
   routeText,
   sideQuestionPrompt,
@@ -37,7 +27,24 @@ describe("Codex slash commands", () => {
 
   it("runs bridge commands, rejects terminal-only ones and passes unknown names to the model", () => {
     expect(routeCommand("compact", "")).toEqual({ kind: "run", name: "compact", args: "" });
-    expect(routeCommand("clean", "")).toEqual({ kind: "run", name: "stop", args: "" });
+    for (const name of [
+      "init",
+      "goal",
+      "usage",
+      "permissions",
+      "memories",
+      "mcp",
+      "skills",
+      "hooks",
+      "plugins",
+      "ps",
+      "stop",
+      "clean",
+    ])
+      expect(routeCommand(name, "")).toEqual({
+        kind: "reject",
+        message: `/${name} is a Codex terminal command and is not available from Paseo. Use it in the Codex terminal.`,
+      });
     expect(routeText("/diff")).toEqual({
       kind: "reject",
       message:
@@ -58,7 +65,7 @@ describe("Codex slash commands", () => {
     for (const command of BRIDGE_COMMANDS) expect(command.description).not.toBe("");
   });
 
-  it("parses review targets, goal actions and toggles", () => {
+  it("parses review targets", () => {
     expect(parseReviewTarget("")).toEqual({ type: "uncommittedChanges" });
     expect(parseReviewTarget("base main")).toEqual({ type: "baseBranch", branch: "main" });
     expect(parseReviewTarget("commit abc123")).toEqual({ type: "commit", sha: "abc123" });
@@ -66,18 +73,6 @@ describe("Codex slash commands", () => {
       type: "custom",
       instructions: "focus on the commit message parser",
     });
-    expect(parseGoalArgs("")).toEqual({ type: "show" });
-    expect(parseGoalArgs("Pause")).toEqual({ type: "status", status: "paused" });
-    expect(parseGoalArgs("resume")).toEqual({ type: "status", status: "active" });
-    expect(parseGoalArgs("done")).toEqual({ type: "status", status: "complete" });
-    expect(parseGoalArgs("clear")).toEqual({ type: "clear" });
-    expect(parseGoalArgs("Ship the release")).toEqual({
-      type: "objective",
-      objective: "Ship the release",
-    });
-    expect(parseToggle("ON")).toBe(true);
-    expect(parseToggle("disable")).toBe(false);
-    expect(parseToggle("maybe")).toBeUndefined();
   });
 
   it("frames side questions so the model does not continue the thread's task", () => {
@@ -120,71 +115,10 @@ describe("Codex slash commands", () => {
         "Directory: /repo",
         "Continue in a terminal: codex --remote unix:// resume t1",
         "Model: gpt-x (reasoning high)",
-        "No goal is set. Set one with /goal <objective>.",
+        "No goal is set.",
         "Tokens: 250 in the last request of 1000 (25% of the context window); 900 in total",
       ].join("\n"),
     );
-    expect(
-      formatRateLimits({
-        rateLimits: {
-          primary: { usedPercent: 12, windowDurationMins: 300, resetsAt: 0 },
-          secondary: { usedPercent: 40, windowDurationMins: 10080 },
-        },
-      }),
-    ).toBe("5h limit: 12% used\n7d limit: 40% used");
-    expect(formatRateLimits({ rateLimits: null })).toBe("Codex reported no rate limits.");
-    expect(
-      formatSkills({
-        data: [
-          {
-            skills: [
-              { name: "imagegen", description: "Make images", enabled: true },
-              { name: "off", description: "Disabled", enabled: false },
-            ],
-          },
-        ],
-      }),
-    ).toBe("Skills (mention one as $name in a message):\n- imagegen: Make images");
-    expect(formatMcpServers({ data: [] })).toBe("No MCP servers are configured.");
-    expect(
-      formatMcpServers({
-        data: [{ name: "docs", runtimeStatus: "connected", authStatus: "oAuth", tools: { a: {} } }],
-      }),
-    ).toBe("MCP servers:\n- docs (connected, oAuth): a");
-    expect(
-      formatHooks({
-        data: [
-          {
-            hooks: [{ eventName: "preToolUse", enabled: false, matcher: "Bash", sourcePath: "/h" }],
-            warnings: ["w"],
-            errors: [],
-          },
-        ],
-      }),
-    ).toBe(
-      "Hooks:\n- preToolUse [Bash] (disabled): /h\n1 warning(s) or error(s); see /hooks in the terminal.",
-    );
-    expect(
-      formatPlugins({
-        marketplaces: [{ name: "m", plugins: [{ name: "p", installed: true, enabled: false }] }],
-      }),
-    ).toBe("Plugins:\n- p (m): installed, disabled");
-    expect(formatBackgroundTerminals({ data: [{ command: "npm run dev", processId: "7" }] })).toBe(
-      "Background terminals:\n- 7: npm run dev",
-    );
-  });
-
-  it("picks permission profiles by id or built-in short name", () => {
-    const profiles = [
-      { id: ":read-only", allowed: true },
-      { id: ":workspace", description: "Edit the workspace", allowed: true },
-      { id: "custom", allowed: false },
-    ];
-    expect(pickPermissionProfile(profiles, "workspace")).toBe(":workspace");
-    expect(pickPermissionProfile(profiles, "custom")).toBe("custom");
-    expect(pickPermissionProfile(profiles, "root")).toBeUndefined();
-    expect(formatPermissionProfiles(profiles)).toContain(":workspace: Edit the workspace");
-    expect(formatPermissionProfiles(profiles)).toContain("custom (not allowed)");
   });
 
   it("applies Codex's collaboration-mode presets", () => {
