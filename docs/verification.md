@@ -1,6 +1,6 @@
 # Verification
 
-This file describes what the automated checks cover for the current dependency set and what to check when Codex or Paseo releases a new version. The commit history records when things changed and why.
+This file describes what the automated checks cover for the current dependency set and what to check when Codex or Paseo releases a new version.
 
 ## Supported versions
 
@@ -11,26 +11,12 @@ This file describes what the automated checks cover for the current dependency s
 
 `src/protocol.ts` holds the version policy (`CODEX_MIN_VERSION`, `CODEX_TESTED_VERSION`, `PASEO_MIN_VERSION`, `PASEO_TESTED_VERSION`). `paseo-plugin.json` holds the Paseo requirement that Paseo enforces itself. `tests/version.test.ts` checks that these constants match the manifest and the pinned packages. The `@getpaseo/*` runtime helpers and the `@openai/codex` devDependency are pinned in `package.json` and the lockfile.
 
-### Codex 0.174.x compared with the minimum
+### Version-dependent behavior
 
-Between 0.164.0 and 0.174.x, the app-server methods the bridge calls (`initialize`, `thread/list`, `thread/loaded/list`, `thread/read`, `thread/resume`, `thread/items/list`, `thread/turns/list`, `turn/start`, `turn/steer`, `turn/interrupt`, `thread/unsubscribe`) only gained optional fields:
-- `thread/list` accepts `attachedToThreadId`, `includeAttachedThreads` and `currentAccountOnly` filters. The defaults keep ordinary listings unchanged.
-- `Thread` carries `attachedToThreadId`.
-- `thread/items/list` accepts an opt-in `deferOutput`, and entries may carry `outputDeferred`. The bridge does not request deferral, so outputs stay inline.
-- `Thread` carries `daybreakProgramPropagationEnrolled`, and `thread/start` accepts the same opt-out. The bridge sends neither.
-- `agentMessage` items carry an optional `moderation.display` hint for how Codex Chat presents a recovered answer; 0.170 reshaped it into versioned `show`, `hide` and `block` variants. The bridge does not read it and shows the item text.
-
-The methods behind the [slash commands](../README.md#slash-commands) (`thread/sample`, `thread/compact/start`, `review/start`, `thread/name/set`, `thread/goal/get|set|clear`, `thread/settings/update` with `collaborationMode` or `permissions`, `collaborationMode/list`, `permissionProfile/list`, `thread/memoryMode/set`, `account/rateLimits/read`, `mcpServerStatus/list`, `skills/list`, `hooks/list`, `plugin/list`, `thread/backgroundTerminals/list|clean`) exist in 0.164.0 with the same required parameters. Two differences matter:
-- `thread/sample` gained `allowInProgressTurn` in 0.171, so a side question during a running turn needs 0.171; 0.164 rejects it and the bridge says so.
-- `hooks/list` in 0.171 rejects a request that names both `threadId` and `cwds`; the bridge sends only `threadId`.
-
-`thread/sample` also accepts an optional `model`; the bridge leaves it out, so `/btw` uses the thread's model. New `codexErrorInfo` values only add detail to failures whose message the bridge already shows. Codex's terminal command list and `/init` prompt are the same in 0.171 to 0.174.
-
-The control socket (`$CODEX_HOME/app-server-control/app-server-control.sock`), `codex app-server proxy --sock`, thread and turn status values, and the async-question reply envelope are unchanged.
-
-### Paseo 0.19.1 compared with 0.17.1
-
-The provider, hook, reverse-RPC and host-client interfaces the plugin uses behave the same, including `session.commands` and command prompts. One host behaviour changed: since 0.19, Paseo keeps chat history itself and serves a timeline read without starting the agent's provider session. Discovery used to load a stored agent that way; it now lists the agent's commands, which starts the session on every supported host. The host test's restart step catches a regression here. The whole suite passes with the 0.19.1 helpers and host, and the host test also passes with the 0.17.1 ones. Hosts from 0.14.0 to 0.16.x are accepted by the manifest but not re-run with the current suite.
+- `/btw` during a running turn needs Codex 0.171 (`thread/sample` `allowInProgressTurn`); 0.164 rejects it and the bridge says so.
+- `hooks/list` in 0.171 and newer rejects a request that names both `threadId` and `cwds`; the bridge sends only `threadId`.
+- The bridge ignores fields it does not read, such as `agentMessage` `moderation.display`, `outputDeferred` and the optional `thread/list` filters, so adding them upstream is harmless.
+- Since Paseo 0.19 a timeline read is served from host-stored history without starting the agent's provider session, so discovery lists the agent's commands to load it. The host test's restart step catches a regression. Hosts from 0.14.0 to 0.16.x are accepted by the manifest but not re-run with the current suite.
 
 ## Checking a new release
 
