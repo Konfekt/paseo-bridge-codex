@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import { isAbsolute, resolve } from "node:path";
 import type { ProviderLaunch, ProviderPersistence } from "@getpaseo/plugin/server/provider";
 import { z } from "zod";
@@ -14,7 +13,7 @@ const CODEX_TESTED_LINE = CODEX_TESTED_VERSION.replace(/\.\d+$/, ".x");
  * `verified`: within the tested range. `tentative`: newer than the tested range, or a
  * pre-release at or above the minimum; accepted with a warning. `unsupported`: rejected.
  */
-export type CodexSupport = "verified" | "tentative" | "unsupported";
+type CodexSupport = "verified" | "tentative" | "unsupported";
 
 interface Release {
   core: readonly [number, number, number];
@@ -73,7 +72,7 @@ function tentativeReason(version: string, range: string): string {
     : `is newer than the tested range (${range})`;
 }
 
-export function tentativeCodexWarning(component: string, version: string): string {
+function tentativeCodexWarning(component: string, version: string): string {
   return `${component} ${version} ${tentativeReason(version, `${CODEX_MIN_VERSION} to ${CODEX_TESTED_LINE}`)}; continuing tentatively. Report problems and pin a tested release if sessions misbehave.`;
 }
 
@@ -137,11 +136,8 @@ export function cliVersion(output: string): string | null {
 export function userAgentVersion(userAgent: string): string | null {
   return /^[^\s/]+\/(\S+?)(?=$|\s)/.exec(userAgent.trim())?.[1] ?? null;
 }
-const MAX_LIST_ITEMS = 10_000;
 const PAGE_SIZE = 100;
-const MAX_LIST_PAGES = 200;
 const HISTORY_SCAN_TIMEOUT_MS = 60_000;
-const MAX_CURSOR_FINGERPRINTS = 256;
 export const pointerSchema = z
   .object({
     version: z.literal(1),
@@ -172,7 +168,7 @@ export const turnSchema = z.object({
   error: z.object({ message: z.string() }).nullable().optional(),
 });
 export type NativeTurn = z.infer<typeof turnSchema>;
-export const itemEntrySchema = z.object({
+const itemEntrySchema = z.object({
   turnId: z.string(),
   item: z.unknown(),
   startedAtMs: z.number().nullable(),
@@ -211,19 +207,16 @@ export async function readPages<T>(
   const result: T[] = [];
   const cursors = new Set<string>();
   let cursor: string | null = null;
-  for (let page = 0; page < MAX_LIST_PAGES; page++) {
+  while (true) {
     const response = z
       .object({ data: z.array(schema), nextCursor: z.string().nullable() })
       .parse(await rpc.request(method, { ...params, limit: PAGE_SIZE, cursor }));
     result.push(...response.data);
-    if (result.length > MAX_LIST_ITEMS)
-      throw new Error(`${method} item limit exceeded (${MAX_LIST_ITEMS})`);
     if (response.nextCursor === null) return result;
     if (cursors.has(response.nextCursor)) throw new Error(`${method} repeated pagination cursor`);
     cursors.add(response.nextCursor);
     cursor = response.nextCursor;
   }
-  throw new Error(`${method} page limit exceeded (${MAX_LIST_PAGES})`);
 }
 
 export function readHistory(
@@ -254,7 +247,7 @@ export function readTurns(
   );
 }
 
-/** History length is unrestricted; each scan has bounded frames, time and cursor state. */
+/** History length is unrestricted; each scan has bounded frames and time, and stops on a repeated cursor. */
 async function* readNativeHistory<T>(
   rpc: RpcClient,
   method: string,
@@ -264,7 +257,6 @@ async function* readNativeHistory<T>(
 ): AsyncGenerator<T> {
   const deadline = Date.now() + HISTORY_SCAN_TIMEOUT_MS;
   let cursor: string | null = null;
-  // Native cursors are opaque. Retain hashes rather than arbitrary cursor payloads.
   const cursors = new Set<string>();
   while (true) {
     if (!isCurrent()) throw new Error("Codex attachment changed during history scan");
@@ -282,14 +274,9 @@ async function* readNativeHistory<T>(
     if (Date.now() >= deadline) throw new Error("Codex history scan exceeded 60 seconds");
     for (const entry of response.data) yield entry;
     if (response.nextCursor === null) return;
-    const fingerprint = createHash("sha256").update(response.nextCursor).digest("hex");
-    if (!response.data.length || cursors.has(fingerprint))
+    if (!response.data.length || cursors.has(response.nextCursor))
       throw new Error(`${method} pagination did not advance`);
-    cursors.add(fingerprint);
-    if (cursors.size > MAX_CURSOR_FINGERPRINTS) {
-      const oldest = cursors.values().next().value;
-      if (oldest !== undefined) cursors.delete(oldest);
-    }
+    cursors.add(response.nextCursor);
     cursor = response.nextCursor;
   }
 }

@@ -7,9 +7,6 @@
     "node": ">=22.22.0"
   },
   "packageManager": "pnpm@12.8.1",
-  "bin": {
-    "paseo-bridge-codex": "server/cli.js"
-  },
   "files": [
     "server",
     "index.server.ts",

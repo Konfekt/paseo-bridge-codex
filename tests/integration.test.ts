@@ -340,18 +340,12 @@ test("plugin lifecycle discovers, restores and steers terminal threads without a
       .toBe(1);
     const agentId = (await client.fetchAgents()).entries[0]?.agent.id;
     if (!agentId) throw new Error("No terminal thread automatically imported");
-    // Paseo's sidebar lists workspaces; each thread needs its own, not the folder's shared one.
+    // Paseo places imported threads in their folder's workspace.
     const workspaceOf = async (id: string) =>
       (await connectedClient.fetchAgents()).entries.find((entry) => entry.agent.id === id)?.agent
         .workspaceId;
     const threadWorkspace = await workspaceOf(agentId);
-    expect(threadWorkspace).toBeDefined();
-    expect(threadWorkspace).not.toBe(folderWorkspace);
-    const workspaceTitles = async () =>
-      Object.fromEntries(
-        (await connectedClient.fetchWorkspaces()).entries.map((entry) => [entry.id, entry.name]),
-      );
-    expect((await workspaceTitles())[threadWorkspace ?? ""]).toBe("Terminal contract");
+    expect(threadWorkspace).toBe(folderWorkspace);
     await expect
       .poll(() => daemon.agentManager.getAgent(agentId)?.activeTurnId)
       .toBe("native-turn");
@@ -568,9 +562,7 @@ test("plugin lifecycle discovers, restores and steers terminal threads without a
       (entry) => entry.agent.id !== agentId,
     )?.agent.id;
     const laterWorkspace = laterAgentId ? await workspaceOf(laterAgentId) : undefined;
-    expect(laterWorkspace).toBeDefined();
-    expect(new Set([folderWorkspace, threadWorkspace, laterWorkspace]).size).toBe(3);
-    expect((await workspaceTitles())[laterWorkspace ?? ""]).toBe("Later thread");
+    expect(laterWorkspace).toBe(folderWorkspace);
     const agentIds = (await client.fetchAgents()).entries.map((entry) => entry.agent.id).sort();
     const persistedConfig = (await client.getDaemonConfig()).config;
     expect(persistedConfig.plugins).toBeDefined();

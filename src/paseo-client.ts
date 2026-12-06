@@ -11,10 +11,8 @@ import {
 import type { AttachedAgent, DiscoveryClient } from "./discovery.js";
 import { PLUGIN_ID, PROVIDER_ID } from "./ids.js";
 import { warnTentativePaseo } from "./protocol.js";
-import { importIntoSessionWorkspace } from "./session-workspace.js";
 
 const DIRECTORY_PAGE_SIZE = 200;
-const MAX_DIRECTORY_PAGES = 100;
 const MAX_DISCOVERED_SESSIONS = 200;
 const CONNECTION_TIMEOUT_MS = 10_000;
 
@@ -86,7 +84,7 @@ export async function connectPaseoHost(
         async agents() {
           const agents: AttachedAgent[] = [];
           let cursor: string | undefined;
-          for (let pageIndex = 0; pageIndex < MAX_DIRECTORY_PAGES; pageIndex++) {
+          while (true) {
             const response = await client.fetchAgents({
               filter: { includeArchived: true, includeBackground: true },
               page: { limit: DIRECTORY_PAGE_SIZE, ...(cursor ? { cursor } : {}) },
@@ -98,21 +96,14 @@ export async function connectPaseoHost(
               throw new Error("Paseo directory pagination did not advance");
             cursor = nextCursor;
           }
-          throw new Error("Paseo directory page limit reached");
         },
         importSession: (session) =>
-          importIntoSessionWorkspace(
-            {
-              importAgent: (input) => client.importAgent(input),
-              createWorkspace: (input) => client.createWorkspace(input),
-            },
-            session,
-            (error) =>
-              console.error(
-                `Codex discovery could not create a workspace for ${session.providerHandleId}; using the folder workspace:`,
-                error,
-              ),
-          ),
+          client.importAgent({
+            providerId: session.providerId,
+            providerHandleId: session.providerHandleId,
+            cwd: session.cwd,
+            labels: { "bridge.owner": PLUGIN_ID },
+          }),
         async load(agentId) {
           // Listing commands starts a stored agent's session on every supported host; since
           // Paseo 0.19 a timeline read is served from host-stored history without loading it.

@@ -1,6 +1,4 @@
 import { createHash, randomUUID } from "node:crypto";
-import { access } from "node:fs/promises";
-import { join } from "node:path";
 import type {
   ProviderConfigChanges,
   ProviderEvent,
@@ -14,24 +12,11 @@ import { z } from "zod";
 import {
   type BridgeCommandName,
   collaborationModeSettings,
-  formatBackgroundTerminals,
-  formatGoal,
-  formatHooks,
-  formatMcpServers,
   formatModels,
-  formatPermissionProfiles,
-  formatPlugins,
-  formatRateLimits,
-  formatSkills,
   formatStatus,
-  INIT_PROMPT,
-  parseGoalArgs,
   parseReviewTarget,
-  parseToggle,
   parseTokenUsage,
-  permissionProfiles,
   pickModel,
-  pickPermissionProfile,
   routeCommand,
   routeText,
   type SlashRoute,
@@ -61,15 +46,11 @@ import { type RpcClient, type RpcMessage, RpcResponseError } from "./rpc.js";
 import { projectItem } from "./timeline.js";
 
 const SNAPSHOT_DELAY_MS = 75;
-const MAX_PENDING_PERMISSIONS = 128;
-const MAX_DIRTY_TURNS = 128;
-const MAX_FINGERPRINT_BYTES = 64 * 1024 * 1024;
-const MAX_PENDING_SNAPSHOT_BYTES = 8 * 1024 * 1024;
 type Snapshot = { item: ProviderTimelineItem; timestamp?: string };
 type CommandAnswer = { text: string } | { error: string };
 type SideQuestion = { turnId: string; canceled: boolean };
 /** Commands that start a native Codex turn, so they wait for an active turn to end. */
-const TURN_COMMANDS: ReadonlySet<BridgeCommandName> = new Set(["compact", "review", "init"]);
+const TURN_COMMANDS: ReadonlySet<BridgeCommandName> = new Set(["compact", "review"]);
 type PendingPermission = {
   id: string | number;
   method: string;
@@ -80,9 +61,7 @@ type PendingPermission = {
 /** One attachment. Native snapshots, not buffered deltas, determine displayed text. */
 export class AttachedThread {
   private readonly fingerprints = new Map<string, string>();
-  private fingerprintBytes = 0;
   private readonly pendingSnapshots = new Map<string, Snapshot>();
-  private pendingSnapshotBytes = 0;
   readonly permissions = new Map<string, PendingPermission>();
   private questions = new Map<string, AsyncQuestion>();
   private hiddenQuestionKeys: ReadonlySet<string> | undefined;
@@ -163,7 +142,13 @@ export class AttachedThread {
         model: z.string().nullish(),
         reasoningEffort: z.string().nullish(),
       })
-      .parse(await rpc.request("thread/resume", { threadId: this.threadId, excludeTurns: true }));
+      .parse(
+        await rpc
+          .request("thread/resume", { threadId: this.threadId, excludeTurns: true })
+          .catch((error: unknown) => {
+            throw explainWriterConflict(error, this.threadId);
+          }),
+      );
     if (response.thread.id !== this.threadId) throw new Error("Codex resumed a different thread");
     if (response.thread.canAcceptDirectInput !== true)
       throw new Error("Codex thread does not accept direct input");
@@ -261,7 +246,6 @@ export class AttachedThread {
     for (const snapshot of this.pendingSnapshots.values())
       this.emit({ type: "timeline.item", sessionId: this.sessionId, ...snapshot });
     this.pendingSnapshots.clear();
-    this.pendingSnapshotBytes = 0;
     for (const pending of this.permissions.values()) this.emitPermission(pending.request);
     for (const pending of this.questions.values()) this.emitPermission(pending.request);
     return true;
@@ -283,8 +267,6 @@ export class AttachedThread {
         );
         return;
       }
-      if (this.permissions.size >= MAX_PENDING_PERMISSIONS && !this.permissions.has(request.id))
-        throw new Error("Codex pending permission limit exceeded");
       this.permissions.set(request.id, {
         id: message.id,
         method: message.method,
@@ -540,14 +522,6 @@ export class AttachedThread {
         return startTurn("thread/compact/start", {});
       case "review":
         return startTurn("review/start", { target: parseReviewTarget(args), delivery: "inline" });
-      case "init": {
-        const exists = await access(join(this.cwd, "AGENTS.md")).then(
-          () => true,
-          () => false,
-        );
-        if (exists) return text(`AGENTS.md already exists in ${this.cwd}; /init leaves it as is.`);
-        return startTurn("turn/start", turnInput(INIT_PROMPT));
-      }
       case "plan": {
         const mode = args === "off" ? "default" : "plan";
         const collaborationMode = collaborationModeSettings(
@@ -580,29 +554,6 @@ export class AttachedThread {
         this.name = args;
         return text(`Renamed the thread to "${args}".`);
       }
-      case "goal": {
-        const action = parseGoalArgs(args);
-        if (action.type === "show")
-          return text(
-            formatGoal(
-              z
-                .object({ goal: z.unknown() })
-                .parse(await rpc.request("thread/goal/get", { threadId })).goal,
-            ),
-          );
-        if (action.type === "clear") {
-          await rpc.request("thread/goal/clear", { threadId, origin: "user" });
-          return text("Cleared the goal.");
-        }
-        const change =
-          action.type === "status"
-            ? { status: action.status }
-            : { objective: action.objective, status: "active" };
-        const { goal } = z
-          .object({ goal: z.unknown() })
-          .parse(await rpc.request("thread/goal/set", { threadId, origin: "user", ...change }));
-        return text(formatGoal(goal));
-      }
       case "status": {
         const { goal } = z
           .object({ goal: z.unknown() })
@@ -619,47 +570,6 @@ export class AttachedThread {
           }),
         );
       }
-      case "usage":
-        return text(formatRateLimits(await rpc.request("account/rateLimits/read", null)));
-      case "permissions": {
-        const profiles = permissionProfiles(
-          await rpc.request("permissionProfile/list", { cwd: this.cwd }),
-        );
-        if (!args) return text(formatPermissionProfiles(profiles));
-        const profile = pickPermissionProfile(profiles, args);
-        if (!profile)
-          return {
-            error: `Codex has no permission profile "${args}".\n${formatPermissionProfiles(profiles)}`,
-          };
-        await rpc.request("thread/settings/update", { threadId, permissions: profile });
-        return text(`Permission profile for the next turns: ${profile}.`);
-      }
-      case "memories": {
-        const enabled = parseToggle(args);
-        if (enabled === undefined) return { error: "Choose /memories on or /memories off." };
-        await rpc.request("thread/memoryMode/set", {
-          threadId,
-          mode: enabled ? "enabled" : "disabled",
-        });
-        return text(`Memories are ${enabled ? "on" : "off"} for this thread.`);
-      }
-      case "mcp":
-        return text(formatMcpServers(await rpc.request("mcpServerStatus/list", { threadId })));
-      case "skills":
-        return text(formatSkills(await rpc.request("skills/list", { cwds: [this.cwd] })));
-      case "hooks":
-        return text(formatHooks(await rpc.request("hooks/list", { threadId })));
-      case "plugins":
-        return text(formatPlugins(await rpc.request("plugin/list", { cwds: [this.cwd] })));
-      case "ps":
-        return text(
-          formatBackgroundTerminals(
-            await rpc.request("thread/backgroundTerminals/list", { threadId }),
-          ),
-        );
-      case "stop":
-        await rpc.request("thread/backgroundTerminals/clean", { threadId });
-        return text("Stopped all background terminals.");
     }
   }
 
@@ -846,9 +756,7 @@ export class AttachedThread {
     this.permissions.clear();
     this.questions.clear();
     this.fingerprints.clear();
-    this.fingerprintBytes = 0;
     this.pendingSnapshots.clear();
-    this.pendingSnapshotBytes = 0;
     // Unsubscribing is best-effort: the local attachment is released even if Codex is unreachable.
     if (rpc)
       await rpc.request("thread/unsubscribe", { threadId: this.threadId }).catch((error) => {
@@ -858,8 +766,6 @@ export class AttachedThread {
 
   private emitTurn(turn: NativeTurn): void {
     if (this.pendingStartEvents) {
-      if (this.pendingStartEvents.length >= MAX_DIRTY_TURNS)
-        throw new Error("Codex pending turn event limit exceeded");
       this.pendingStartEvents.push(turn);
       return;
     }
@@ -897,8 +803,6 @@ export class AttachedThread {
   }
 
   private markDirty(turnId: string): void {
-    if (this.dirtyTurns.size >= MAX_DIRTY_TURNS && !this.dirtyTurns.has(turnId))
-      throw new Error("Codex pending snapshot limit exceeded");
     this.dirtyTurns.add(turnId);
     this.scheduleRefresh();
   }
@@ -1051,9 +955,6 @@ export class AttachedThread {
     pending = new Map(
       [...pending].filter(([id]) => !this.hiddenQuestionKeys?.has(hiddenQuestionLabel(id))),
     );
-    // Hydration precedes the manager registration needed to read saved preferences.
-    if (this.hiddenQuestionKeys && pending.size + this.permissions.size > MAX_PENDING_PERMISSIONS)
-      throw new Error("Codex pending permission limit exceeded");
     // Even an unchanged result supersedes older in-flight history reads.
     this.questionRevision++;
     if (this.activated && !this.hydrating) {
@@ -1104,30 +1005,28 @@ export class AttachedThread {
     const fingerprint = createHash("sha256").update(encoded).digest("hex");
     const previous = this.fingerprints.get(projected.id);
     if (fingerprint === previous) return undefined;
-    const fingerprintBytes =
-      this.fingerprintBytes +
-      (previous === undefined ? Buffer.byteLength(projected.id) + fingerprint.length : 0);
-    if (fingerprintBytes > MAX_FINGERPRINT_BYTES)
-      throw new Error("Codex snapshot fingerprint metadata exceeded 64 MiB");
     if (publishImmediately) {
       this.emit({ type: "timeline.item", sessionId: this.sessionId, ...snapshot });
     } else {
       // Only the manager-registration gap needs payload retention, not session history.
-      const queued = this.pendingSnapshots.get(projected.id);
-      const size =
-        this.pendingSnapshotBytes -
-        (queued ? Buffer.byteLength(JSON.stringify(queued)) : 0) +
-        Buffer.byteLength(encoded);
-      if (size > MAX_PENDING_SNAPSHOT_BYTES)
-        throw new Error("Codex activation update buffer exceeded 8 MiB; attachment stopped");
       this.pendingSnapshots.set(projected.id, snapshot);
-      this.pendingSnapshotBytes = size;
     }
     // A failed publication must remain eligible for authoritative recovery.
     this.fingerprints.set(projected.id, fingerprint);
-    this.fingerprintBytes = fingerprintBytes;
     return snapshot;
   }
+}
+
+/** Codex's writer error names neither the holder nor the way out; this names the way out. */
+function explainWriterConflict(error: unknown, threadId: string): unknown {
+  if (
+    !(error instanceof RpcResponseError && error.message.includes("already has an active writer"))
+  )
+    return error;
+  return new Error(
+    `Codex thread ${threadId} is open in another Codex process, not in the shared Codex daemon. Codex lets one process write a thread: close it there, then continue it in a terminal with \`codex --remote unix:// resume ${threadId}\` so Paseo and the terminal share it.`,
+    { cause: error },
+  );
 }
 
 /** The bridge command or terminal-only rejection a prompt names, if any. */
@@ -1145,7 +1044,7 @@ function commandRoute(input: ProviderPrompt["input"]): SlashRoute | undefined {
 }
 
 /** Codex's answer for a thread that exists but has not written its rollout yet. */
-export function isUnmaterializedThread(error: unknown): boolean {
+function isUnmaterializedThread(error: unknown): boolean {
   return (
     error instanceof RpcResponseError &&
     error.code === -32600 &&

@@ -57,81 +57,56 @@ Codex must use its shared daemon. Set `daemon_auto_start = true` in the existing
 
 4. Run ordinary daemon-backed `codex` in a workspace and send its first prompt. Once Codex persists the thread, it appears in Paseo as **Codex Terminal**. An empty start screen is not yet resumable and is not imported.
 
-Each imported thread gets its own Paseo workspace in the thread's directory, titled after the thread name or first prompt, so it has its own sidebar entry instead of joining the folder's existing workspace. The workspace ID derives from the thread, so retries and restarts reuse it. Hosts that cannot create the workspace, and threads whose workspace was archived, fall back to the folder workspace. Threads imported before this behavior stay where they are.
+Imported threads land in Paseo's workspace for the thread's directory, as for any other agent started there.
 
-Discovery starts with the plugin, requests Paseo's provider snapshot before each pass (Paseo lists a plugin provider's sessions only after its runtime has connected), reports an unavailable or failed **Codex Terminal** provider with its diagnostic, checks every two seconds after successful passes, and stops when the plugin unloads. If Codex rejects the read of a thread that disappeared after listing, discovery logs its identity and continues importing the other readable threads; the next pass retries that thread. A broken connection, invalid protocol response, or scan in which every thread read is rejected still fails visibly. Failed passes retry with a delay capped at 30 seconds. It imports threads but does not relay conversation traffic; the provider and shared Codex daemon handle that. Plugin reload and Paseo restart resume discovery automatically. No service registration or global configuration changes occur during the build or tests.
+Discovery starts with the plugin and requests Paseo's provider snapshot before each pass, because Paseo lists a plugin provider's sessions only after its runtime has connected. It reports an unavailable or failed **Codex Terminal** provider with its diagnostic, repeats every two seconds after a successful pass, and stops when the plugin unloads. If Codex rejects the read of a thread that disappeared after listing, discovery logs it and imports the others; the next pass retries. A broken connection or an invalid protocol response fails visibly. Failed passes retry with a delay capped at 30 seconds. Discovery only imports threads; the provider and the shared Codex daemon relay conversation traffic. Plugin reload and Paseo restart resume discovery automatically.
 
 Each pass also reconciles attached threads' native turn state, repairing missed start or completion events without replaying the full transcript. Native thread-status changes and closure trigger the same check through the existing refresh scheduler. Closing a terminal retains the session; **running** means a native turn is active, not that the terminal remains open. Archive finished sessions in Paseo to remove them from the active list and exclude them from discovery.
 
-If Paseo uses a different environment, merge an explicit `agents.providers.codex-terminal` override into its configuration:
-
-```json
-{
-  "agents": {
-    "providers": {
-      "codex-terminal": {
-        "command": ["/absolute/path/to/codex"],
-        "env": { "CODEX_HOME": "/absolute/path/to/codex-home" }
-      }
-    }
-  }
-}
-```
-
-Use the actual binary and home paths. Reload Paseo after changing the configuration. The plugin uses the Paseo launcher's explicit `PASEO_HOME`; a custom launcher must supply it. The diagnostic CLI's `--paseo-home` selects Paseo, not Codex; the provider environment selects Codex.
+To point the provider at a different Codex binary or home, set `agents.providers.codex-terminal.command` and `.env.CODEX_HOME` in Paseo's `config.json` and reload Paseo. The plugin needs the launcher's `PASEO_HOME`.
 
 ### Remote hosts
 
-Discovery runs inside the Paseo daemon and finds it through `$PASEO_HOME/paseo.pid`, on any listen address or port, TCP or Unix socket. A password-protected daemon admits it with `$PASEO_HOME/local-credential`, so no password is configured. `PASEO_HOST` is not used. Codex threads are read from the provider's `CODEX_HOME` and attached through that home's Codex daemon socket. Codex, its home and the daemon therefore have to be on the same machine. For Codex on another machine, install Paseo and this plugin there and add that daemon as a host in the Paseo app, for example with `paseo host add` or by pairing the app with it. Its threads then appear under that host.
+Codex, its home and its daemon must be on the same machine as the Paseo daemon that runs the plugin. For Codex on another machine, install Paseo and this plugin there and add that host in the Paseo app.
 
 ## Operation
 
-| Command or action                                     | Result                                                                                                           |
-| ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| Enable the plugin                                     | Start the host's discovery worker automatically.                                                                 |
-| `node server/cli.js once`                             | Run one diagnostic discovery pass; exit nonzero if an attachment fails.                                          |
-| `node server/cli.js once --paseo-home /absolute/path` | Run that pass against the selected local Paseo home using its existing credentials.                              |
-| `node server/cli.js --help`                           | Print CLI usage.                                                                                                 |
-| New agent in Paseo, provider **Codex Terminal**       | Start a thread on the shared daemon; continue it in a terminal with `codex --remote unix:// resume <thread-id>`. |
-| Send text in Paseo                                    | Start a native turn when idle, or steer the admitted active turn.                                                |
-| Type a `/command` in Paseo                            | Run a Codex command through the app-server; see [Slash commands](#slash-commands).                               |
-| Hide an async question                                | Remove its Paseo card permanently for this attachment, without sending a native answer.                          |
-| Close the terminal                                    | Retain the thread in Paseo.                                                                                      |
-| Archive the Paseo entry                               | Exclude it from subsequent discovery passes; release its attachment.                                             |
-| Disable the plugin                                    | Stop discovery and release bridge connections; leave Codex execution and saved pointers intact.                  |
-| Restart Paseo with the plugin enabled                 | Restart discovery and activate saved attachments under their original Paseo agent IDs.                           |
+| Command or action                               | Result                                                                                                           |
+| ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| Enable the plugin                               | Start the host's discovery worker automatically.                                                                 |
+| New agent in Paseo, provider **Codex Terminal** | Start a thread on the shared daemon; continue it in a terminal with `codex --remote unix:// resume <thread-id>`. |
+| Send text in Paseo                              | Start a native turn when idle, or steer the admitted active turn.                                                |
+| Type a `/command` in Paseo                      | Run a Codex command through the app-server; see [Slash commands](#slash-commands).                               |
+| Hide an async question                          | Remove its Paseo card permanently for this attachment, without sending a native answer.                          |
+| Close the terminal                              | Retain the thread in Paseo.                                                                                      |
+| Archive the Paseo entry                         | Exclude it from subsequent discovery passes; release its attachment.                                             |
+| Disable the plugin                              | Stop discovery and release bridge connections; leave Codex execution and saved pointers intact.                  |
+| Restart Paseo with the plugin enabled           | Restart discovery and activate saved attachments under their original Paseo agent IDs.                           |
 
-After installing the package as a CLI, `paseo-bridge-codex` replaces `node server/cli.js`; its default is one pass. For checkout updates, rebuild and run `paseo plugin reload paseo-bridge-codex`.
+For checkout updates, rebuild and run `paseo plugin reload paseo-bridge-codex`.
 
 ## Slash commands
 
 Codex's slash commands belong to its terminal UI; the app-server only offers the operations behind them. The bridge lists the commands below in Paseo's command menu and runs each through the matching app-server method. None of them reaches the model as text.
 
-| Command                                                     | Effect                                                                                                                                   | App-server method                                                     |
-| ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
-| `/btw <question>`, `/side <question>`                       | Answer a quick question from the thread's context. The question and answer are not added to the thread.                                  | `thread/sample`                                                       |
-| `/compact`                                                  | Compact the conversation; Paseo shows the native compaction turn.                                                                        | `thread/compact/start`                                                |
-| `/review [base <branch> \| commit <sha> \| <instructions>]` | Review uncommitted changes, a branch diff, a commit, or custom instructions, as a native turn.                                           | `review/start`                                                        |
-| `/init`                                                     | Ask Codex to write `AGENTS.md`, with Codex's own prompt. Does nothing if the file exists.                                                | `turn/start`                                                          |
-| `/plan [off \| <prompt>]`                                   | Switch to Codex's Plan mode, optionally starting a turn with the prompt; `/plan off` returns to the default mode.                        | `thread/settings/update`                                              |
-| `/model [<model> [<effort>]]`                               | List Codex's models, or switch the thread's model and reasoning effort for its next turns; a unique fragment of the model name suffices. | `model/list`, `thread/settings/update`                                |
-| `/rename <name>`                                            | Rename the thread.                                                                                                                       | `thread/name/set`                                                     |
-| `/goal [<objective> \| pause \| resume \| done \| clear]`   | Show, set or change the thread's goal. An active goal makes Codex continue on its own, as in the terminal.                               | `thread/goal/*`                                                       |
-| `/status`                                                   | Show the thread, directory, model, reasoning effort, goal and last token usage.                                                          | `thread/goal/get`                                                     |
-| `/usage`                                                    | Show account rate limits. Needs a signed-in Codex account.                                                                               | `account/rateLimits/read`                                             |
-| `/permissions [<profile>]`                                  | List permission profiles, or choose one for the next turns (`workspace` matches `:workspace`).                                           | `permissionProfile/list`, `thread/settings/update`                    |
-| `/memories on\|off`                                         | Turn memory use on or off for the thread.                                                                                                | `thread/memoryMode/set`                                               |
-| `/mcp`, `/skills`, `/hooks`, `/plugins`                     | List MCP servers and tools, skills, lifecycle hooks, or plugins.                                                                         | `mcpServerStatus/list`, `skills/list`, `hooks/list`, `plugin/list`    |
-| `/ps`, `/stop` (`/clean`)                                   | List or stop the thread's background terminals.                                                                                          | `thread/backgroundTerminals/list`, `thread/backgroundTerminals/clean` |
+| Command                                                     | Effect                                                                                                                                   | App-server method                      |
+| ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| `/btw <question>`, `/side <question>`                       | Answer a quick question from the thread's context. The question and answer are not added to the thread.                                  | `thread/sample`                        |
+| `/compact`                                                  | Compact the conversation; Paseo shows the native compaction turn.                                                                        | `thread/compact/start`                 |
+| `/review [base <branch> \| commit <sha> \| <instructions>]` | Review uncommitted changes, a branch diff, a commit, or custom instructions, as a native turn.                                           | `review/start`                         |
+| `/plan [off \| <prompt>]`                                   | Switch to Codex's Plan mode, optionally starting a turn with the prompt; `/plan off` returns to the default mode.                        | `thread/settings/update`               |
+| `/model [<model> [<effort>]]`                               | List Codex's models, or switch the thread's model and reasoning effort for its next turns; a unique fragment of the model name suffices. | `model/list`, `thread/settings/update` |
+| `/rename <name>`                                            | Rename the thread.                                                                                                                       | `thread/name/set`                      |
+| `/status`                                                   | Show the thread, directory, model, reasoning effort, goal and last token usage.                                                          | `thread/goal/get`                      |
 
 How answers appear:
-- When the thread is idle, an answer is a short turn of its own in Paseo. A failure, such as `/usage` without a signed-in account, shows as an error and starts nothing.
-- During a running turn, Paseo sends a typed command as steering. The bridge answers it inside the running turn and neither steers nor interrupts it. Commands that start a native turn (`/compact`, `/review`, `/init`, `/plan <prompt>`) ask you to wait for the turn to end or stop it.
+- When the thread is idle, an answer is a short turn of its own in Paseo. A failure shows as an error and starts nothing.
+- During a running turn, Paseo sends a typed command as steering. The bridge answers it inside the running turn and neither steers nor interrupts it. Commands that start a native turn (`/compact`, `/review`, `/plan <prompt>`) ask you to wait for the turn to end or stop it.
 - If Paseo is set to interrupt the running turn for new messages, Paseo stops the turn before the command arrives. That is Paseo's choice, not the bridge's.
 - Command answers live only in Paseo's timeline. Codex does not store them, so they disappear when Paseo reloads the thread's history.
 - `/btw` runs one model request without tools, using the thread's model. Asking during a running turn needs Codex 0.171 or newer; older releases answer with an error until the turn ends. Paseo's stop button cancels a side question asked while the thread is idle.
 
-Other Codex terminal commands, such as `/diff`, `/new`, `/resume`, `/fork`, `/copy` and `/quit`, are rejected with a message that names the Paseo alternative (for example "Use Paseo's diff view."). `/new`, `/clear`, `/resume` and `/fork` would move a Paseo agent to another thread; create a new Codex Terminal agent in Paseo instead, or start or fork the session in the terminal and let Paseo import it.
+Every other Codex terminal command, such as `/init`, `/goal`, `/usage`, `/permissions`, `/mcp`, `/skills`, `/ps`, `/diff`, `/new`, `/resume`, `/fork`, `/copy` and `/quit`, is rejected with a message that says it is terminal-only or names the Paseo alternative (for example "Use Paseo's diff view."). `/status` still shows the thread's goal. `/new`, `/clear`, `/resume` and `/fork` would move a Paseo agent to another thread; create a new Codex Terminal agent in Paseo instead, or start or fork the session in the terminal and let Paseo import it.
 
 Names Codex does not define, such as a path like `/tmp/log`, still reach the model as text.
 
@@ -159,10 +134,10 @@ Codex lets only one process write a thread. The shared daemon holds every thread
 - **Failures:** A dropped connection or timed-out mutation has an unknown outcome. Check the reconciled native history before submitting again. The bridge reconnects and rehydrates, but never automatically repeats prompts or approval responses. Missing or contradictory native turn history reports a warning instead of inventing completion. A disconnected session can retain its last running indicator alongside the warning until native state is recovered.
 - **Permissions:** Terminal resolution clears the Paseo request. Paseo records external resolution as a generic denial-shaped history entry; the native notification does not include the actual decision.
 - **Archiving:** Entries already archived at reconciliation are skipped. Paseo has no atomic “import only if not archived” operation, so an archive simultaneous with another client's import can race. Stop discovery while resolving that conflict.
-- **Long histories:** Native history streams in pages of at most 100 items, without a lifetime item/page cutoff or retained full-payload cache in the bridge. Initial import, restart and reconnect preserve complete history. Live updates read dirty turns; question reconciliation and answer admission scan native questions and replies pagewise. Paseo itself retains its timeline in memory; this does not provide lazy mobile history or constant-memory Paseo.
-- **Resources:** Each provider connection allows 128 attachments. Each native history scan has a 60-second deadline, checks attachment cancellation between pages and rejects non-advancing pagination. Exact snapshot deduplication retains IDs and SHA-256 fingerprints, not historical payloads, with a 64 MiB encoded-metadata budget. Fingerprints cannot be evicted safely because Paseo does not preserve identity for every timeline type. Question-scan metadata, hidden-question label keys and updates awaiting manager activation each have an 8 MiB budget. Hidden questions do not consume the 128 visible pending-permission slots. RPC messages and queued writes are bounded at 8 MiB, with 128 pending requests and a 15-second response deadline. Discovery metadata lists remain bounded at 10,000 entries or 200 pages. Resource exhaustion reports an error instead of silently truncating history.
+- **Long histories:** Native history streams in pages of at most 100 items, so initial import, restart and reconnect keep the complete history without a cutoff or a payload cache in the bridge. Paseo itself keeps its timeline in memory.
+- **Resources:** History scans have a 60-second deadline and stop on a non-advancing cursor. RPC messages are limited to 8 MiB, with 128 pending requests and a 15-second response deadline. Fingerprints are kept for exact deduplication because Paseo does not preserve identity for every timeline type.
 
-For a missing socket, start normal daemon-backed Codex under the provider's configured `CODEX_HOME`; the bridge never starts a separate execution server. For a version error, align Paseo, the Codex CLI, and the running Codex daemon with the supported releases. Already-open embedded terminals do not switch to the daemon automatically; finish active work, close them, then resume those conversations through daemon-backed Codex. For a stale or deleted thread, archive its Paseo entry; other discoveries continue despite that attachment's error. Discovery failures appear in Paseo's plugin logs; `once` also reports them directly.
+For a missing socket, start normal daemon-backed Codex under the provider's configured `CODEX_HOME`; the bridge never starts a separate execution server. For a version error, align Paseo, the Codex CLI, and the running Codex daemon with the supported releases. Already-open embedded terminals do not switch to the daemon automatically; finish active work, close them, then resume those conversations through daemon-backed Codex. For a stale or deleted thread, archive its Paseo entry; other discoveries continue despite that attachment's error. Discovery failures appear in Paseo's plugin logs.
 
 ## Development and evidence
 

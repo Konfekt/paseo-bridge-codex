@@ -1,5 +1,3 @@
-import { writeFile } from "node:fs/promises";
-import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { execCommand, spawnProcess, terminateProcess } from "@getpaseo/plugin/server";
 import type { ProviderEvent } from "@getpaseo/plugin/server/provider";
@@ -331,30 +329,10 @@ test("released Codex runs the bridge's slash commands for Paseo without reaching
     expect(status).toContain("Thread: Contract rename");
     expect(status).toContain(`Model: ${started.model}`);
     expect(status).toContain("No goal is set");
-    expect(await answerOf({ name: "permissions" })).toContain(":workspace");
-    expect(await answerOf({ name: "permissions", args: "read-only" })).toContain(":read-only");
-    expect(await answerOf({ name: "memories", args: "off" })).toContain("off");
-    expect(await answerOf({ name: "mcp" })).toBe("No MCP servers are configured.");
-    expect(await answerOf({ name: "skills" })).toContain("Skills");
-    expect(await answerOf({ name: "hooks" })).toBe("No hooks are configured.");
-    expect(await answerOf({ name: "plugins" })).toBeTypeOf("string");
-    expect(await answerOf({ name: "ps" })).toBe("No background terminals are running.");
-    expect(await answerOf({ name: "stop" })).toBe("Stopped all background terminals.");
     expect(await answerOf({ name: "plan" })).toContain("Plan mode is on");
     expect(await answerOf({ name: "plan", args: "off" })).toBe("Left Plan mode.");
-    await expect(send({ name: "usage" })).rejects.toThrow("authentication required");
     await expect(send({ text: "/diff" })).rejects.toThrow("is a Codex terminal command");
     expect(real.modelRequests).toHaveLength(modelCalls + 1);
-
-    // An active goal makes Codex continue on its own, as in its terminal.
-    expect(await answerOf({ name: "goal", args: "Ship the contract" })).toBe(
-      "Goal (active): Ship the contract",
-    );
-    expect(await answerOf({ name: "goal", args: "pause" })).toMatch(
-      /^Goal \((paused|complete)\): Ship the contract$/,
-    );
-    expect(await answerOf({ name: "goal", args: "clear" })).toBe("Cleared the goal.");
-    await vi.waitFor(() => expect(thread.activeTurn).toBeUndefined(), { timeout: 15_000 });
 
     // A side question during a running turn joins it without steering; Codex before 0.171
     // samples only an idle thread and says so.
@@ -380,10 +358,6 @@ test("released Codex runs the bridge's slash commands for Paseo without reaching
     // Commands that start native turns.
     await settles(await send({ name: "compact" }));
     await settles(await send({ name: "review" }));
-    await settles(await send({ name: "init" }));
-    expect(real.modelRequests.at(-1)).toContain("Generate a file named AGENTS.md");
-    await writeFile(join(real.temp, "AGENTS.md"), "# Repository Guidelines\n");
-    expect(await answerOf({ name: "init" })).toContain("AGENTS.md already exists");
     await thread.close();
   } finally {
     await real.close();

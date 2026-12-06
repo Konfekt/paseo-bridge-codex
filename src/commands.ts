@@ -25,7 +25,6 @@ export const BRIDGE_COMMANDS = [
     description: "Review current changes and find issues",
     argumentHint: "[base <branch> | commit <sha> | <instructions>]",
   },
-  { name: "init", description: "Create an AGENTS.md file with instructions for Codex" },
   { name: "rename", description: "Rename the current thread", argumentHint: "<name>" },
   {
     name: "model",
@@ -33,37 +32,16 @@ export const BRIDGE_COMMANDS = [
     argumentHint: "[<model> [<effort>]]",
   },
   {
-    name: "goal",
-    description: "Set or view the goal for a long-running task",
-    argumentHint: "[<objective> | pause | resume | done | clear]",
-  },
-  {
     name: "plan",
     description: "Switch to Plan mode, optionally with a first prompt",
     argumentHint: "[off | <prompt>]",
   },
   { name: "status", description: "Show the thread's model, settings, goal and token usage" },
-  { name: "usage", description: "Show account rate limits" },
-  {
-    name: "permissions",
-    description: "List permission profiles or choose one",
-    argumentHint: "[<profile>]",
-  },
-  { name: "memories", description: "Turn memory use on or off", argumentHint: "on | off" },
-  { name: "mcp", description: "List MCP servers and their tools" },
-  { name: "skills", description: "List the skills Codex can use here" },
-  { name: "hooks", description: "List lifecycle hooks" },
-  { name: "plugins", description: "List plugins" },
-  { name: "ps", description: "List background terminals" },
-  { name: "stop", description: "Stop all background terminals" },
 ] as const satisfies readonly ProviderCommand[];
 
 export type BridgeCommandName = (typeof BRIDGE_COMMANDS)[number]["name"];
 
 const BRIDGE_COMMAND_NAMES: ReadonlySet<string> = new Set(BRIDGE_COMMANDS.map(({ name }) => name));
-
-/** Codex's own alternative spellings of commands the bridge runs. */
-const ALIASES: Readonly<Record<string, BridgeCommandName>> = { clean: "stop" };
 
 const IN_TERMINAL = "Use it in the Codex terminal.";
 const NEW_AGENT =
@@ -75,6 +53,18 @@ const NEW_AGENT =
  * later reach the model as text, as before, until they are listed here or run by the bridge.
  */
 export const TERMINAL_ONLY_COMMANDS: Readonly<Record<string, string>> = {
+  init: IN_TERMINAL,
+  goal: IN_TERMINAL,
+  usage: IN_TERMINAL,
+  permissions: IN_TERMINAL,
+  memories: IN_TERMINAL,
+  mcp: IN_TERMINAL,
+  skills: IN_TERMINAL,
+  hooks: IN_TERMINAL,
+  plugins: IN_TERMINAL,
+  ps: IN_TERMINAL,
+  stop: IN_TERMINAL,
+  clean: IN_TERMINAL,
   presets: IN_TERMINAL,
   daybreak: IN_TERMINAL,
   ide: IN_TERMINAL,
@@ -140,9 +130,7 @@ export function parseSlash(text: string): { name: string; args: string } | undef
 
 /** Route a Codex command name; anything else is ordinary text for the model. */
 export function routeCommand(name: string, args: string): SlashRoute | undefined {
-  const canonical = ALIASES[name] ?? name;
-  if (BRIDGE_COMMAND_NAMES.has(canonical))
-    return { kind: "run", name: canonical as BridgeCommandName, args };
+  if (BRIDGE_COMMAND_NAMES.has(name)) return { kind: "run", name: name as BridgeCommandName, args };
   const hint = Object.hasOwn(TERMINAL_ONLY_COMMANDS, name)
     ? TERMINAL_ONLY_COMMANDS[name]
     : undefined;
@@ -159,50 +147,6 @@ export function routeText(text: string): SlashRoute | undefined {
   return parsed && routeCommand(parsed.name, parsed.args);
 }
 
-/** Codex's `/init` prompt (codex-rs/tui/assets/prompt_for_init_command.md, Apache-2.0). */
-export const INIT_PROMPT = `Generate a file named AGENTS.md that serves as a contributor guide for this repository.
-Before writing, check whether AGENTS.md already exists in the current working directory. If it does, do not overwrite or modify it.
-Your goal is to produce a clear, concise, and well-structured document with descriptive headings and actionable explanations for each section.
-Follow the outline below, but adapt as needed — add sections if relevant, and omit those that do not apply to this project.
-
-Document Requirements
-
-- Title the document "Repository Guidelines".
-- Use Markdown headings (#, ##, etc.) for structure.
-- Keep the document concise. 200-400 words is optimal.
-- Keep explanations short, direct, and specific to this repository.
-- Provide examples where helpful (commands, directory paths, naming patterns).
-- Maintain a professional, instructional tone.
-
-Recommended Sections
-
-Project Structure & Module Organization
-
-- Outline the project structure, including where the source code, tests, and assets are located.
-
-Build, Test, and Development Commands
-
-- List key commands for building, testing, and running locally (e.g., npm test, make build).
-- Briefly explain what each command does.
-
-Coding Style & Naming Conventions
-
-- Specify indentation rules, language-specific style preferences, and naming patterns.
-- Include any formatting or linting tools used.
-
-Testing Guidelines
-
-- Identify testing frameworks and coverage requirements.
-- State test naming conventions and how to run tests.
-
-Commit & Pull Request Guidelines
-
-- Summarize commit message conventions found in the project’s Git history.
-- Outline pull request requirements (descriptions, linked issues, screenshots, etc.).
-
-(Optional) Add other sections if relevant, such as Security & Configuration Tips, Architecture Overview, or Agent-Specific Instructions.
-`;
-
 /** Frames a side question so the model answers it without continuing the thread's task. */
 export function sideQuestionPrompt(question: string): string {
   return [
@@ -215,7 +159,7 @@ export function sideQuestionPrompt(question: string): string {
   ].join("\n");
 }
 
-export type ReviewTarget =
+type ReviewTarget =
   | { type: "uncommittedChanges" }
   | { type: "baseBranch"; branch: string }
   | { type: "commit"; sha: string }
@@ -232,30 +176,6 @@ export function parseReviewTarget(args: string): ReviewTarget {
   return { type: "custom", instructions: args };
 }
 
-export type GoalAction =
-  | { type: "show" }
-  | { type: "clear" }
-  | { type: "status"; status: "paused" | "active" | "complete" }
-  | { type: "objective"; objective: string };
-
-export function parseGoalArgs(args: string): GoalAction {
-  const keyword = args.toLowerCase();
-  if (!keyword) return { type: "show" };
-  if (keyword === "clear") return { type: "clear" };
-  if (keyword === "pause") return { type: "status", status: "paused" };
-  if (keyword === "resume") return { type: "status", status: "active" };
-  if (keyword === "done" || keyword === "complete") return { type: "status", status: "complete" };
-  return { type: "objective", objective: args };
-}
-
-/** `on`/`off` and their usual synonyms; undefined for anything else. */
-export function parseToggle(args: string): boolean | undefined {
-  const value = args.toLowerCase();
-  if (["on", "enable", "enabled", "true", "yes"].includes(value)) return true;
-  if (["off", "disable", "disabled", "false", "no"].includes(value)) return false;
-  return undefined;
-}
-
 const goalSchema = z
   .object({
     objective: z.string(),
@@ -267,7 +187,7 @@ const goalSchema = z
 
 export function formatGoal(value: unknown): string {
   const goal = goalSchema.parse(value);
-  if (!goal) return "No goal is set. Set one with /goal <objective>.";
+  if (!goal) return "No goal is set.";
   const budget =
     goal.tokenBudget == null ? "" : `, ${goal.tokensUsed ?? 0}/${goal.tokenBudget} tokens`;
   return `Goal (${goal.status}${budget}): ${goal.objective}`;
@@ -316,207 +236,9 @@ export function formatStatus(status: {
   return lines.join("\n");
 }
 
-const windowSchema = z
-  .object({
-    usedPercent: z.number(),
-    windowDurationMins: z.number().nullish(),
-    resetsAt: z.number().nullish(),
-  })
-  .nullish();
-const snapshotSchema = z.object({
-  limitName: z.string().nullish(),
-  limitId: z.string().nullish(),
-  primary: windowSchema,
-  secondary: windowSchema,
-});
-
-function formatWindow(label: string, window: z.infer<typeof windowSchema>): string | undefined {
-  if (!window) return undefined;
-  const span = window.windowDurationMins
-    ? window.windowDurationMins % 1440 === 0
-      ? `${window.windowDurationMins / 1440}d`
-      : window.windowDurationMins % 60 === 0
-        ? `${window.windowDurationMins / 60}h`
-        : `${window.windowDurationMins}m`
-    : label;
-  const reset = window.resetsAt ? `, resets ${new Date(window.resetsAt * 1000).toISOString()}` : "";
-  return `${span} limit: ${window.usedPercent}% used${reset}`;
-}
-
-export function formatRateLimits(value: unknown): string {
-  const response = z
-    .object({
-      rateLimits: snapshotSchema.nullish(),
-      rateLimitsByLimitId: z.record(z.string(), snapshotSchema).nullish(),
-    })
-    .parse(value);
-  const snapshots = response.rateLimitsByLimitId
-    ? Object.values(response.rateLimitsByLimitId)
-    : response.rateLimits
-      ? [response.rateLimits]
-      : [];
-  const lines: string[] = [];
-  for (const snapshot of snapshots) {
-    const windows = [
-      formatWindow("primary", snapshot.primary),
-      formatWindow("secondary", snapshot.secondary),
-    ].filter((line): line is string => line !== undefined);
-    if (!windows.length) continue;
-    const name = snapshot.limitName ?? snapshot.limitId;
-    lines.push(...(name && snapshots.length > 1 ? [`${name}:`] : []), ...windows);
-  }
-  return lines.length ? lines.join("\n") : "Codex reported no rate limits.";
-}
-
 /** Item lists with a heading, or a fallback line when there is nothing to show. */
 function listing(heading: string, empty: string, items: string[]): string {
   return items.length ? [heading, ...items.map((item) => `- ${item}`)].join("\n") : empty;
-}
-
-export function formatSkills(value: unknown): string {
-  const { data } = z
-    .object({
-      data: z.array(
-        z.object({
-          skills: z.array(
-            z.object({ name: z.string(), description: z.string(), enabled: z.boolean() }),
-          ),
-        }),
-      ),
-    })
-    .parse(value);
-  const skills = data.flatMap((entry) => entry.skills).filter((skill) => skill.enabled);
-  return listing(
-    "Skills (mention one as $name in a message):",
-    "Codex found no skills here.",
-    skills.map((skill) => `${skill.name}: ${skill.description}`),
-  );
-}
-
-export function formatMcpServers(value: unknown): string {
-  const { data } = z
-    .object({
-      data: z.array(
-        z.object({
-          name: z.string(),
-          runtimeStatus: z.string().nullish(),
-          authStatus: z.string().nullish(),
-          tools: z.record(z.string(), z.unknown()).nullish(),
-        }),
-      ),
-    })
-    .parse(value);
-  return listing(
-    "MCP servers:",
-    "No MCP servers are configured.",
-    data.map((server) => {
-      const tools = Object.keys(server.tools ?? {});
-      const status = [server.runtimeStatus, server.authStatus].filter(Boolean).join(", ");
-      return `${server.name}${status ? ` (${status})` : ""}: ${tools.length ? tools.join(", ") : "no tools"}`;
-    }),
-  );
-}
-
-export function formatHooks(value: unknown): string {
-  const { data } = z
-    .object({
-      data: z.array(
-        z.object({
-          hooks: z.array(
-            z.object({
-              eventName: z.string(),
-              enabled: z.boolean(),
-              matcher: z.string().nullish(),
-              sourcePath: z.string(),
-            }),
-          ),
-          warnings: z.array(z.unknown()).optional(),
-          errors: z.array(z.unknown()).optional(),
-        }),
-      ),
-    })
-    .parse(value);
-  const hooks = data.flatMap((entry) => entry.hooks);
-  const problems = data.reduce(
-    (count, entry) => count + (entry.warnings?.length ?? 0) + (entry.errors?.length ?? 0),
-    0,
-  );
-  const text = listing(
-    "Hooks:",
-    "No hooks are configured.",
-    hooks.map(
-      (hook) =>
-        `${hook.eventName}${hook.matcher ? ` [${hook.matcher}]` : ""}${hook.enabled ? "" : " (disabled)"}: ${hook.sourcePath}`,
-    ),
-  );
-  return problems
-    ? `${text}\n${problems} warning(s) or error(s); see /hooks in the terminal.`
-    : text;
-}
-
-export function formatPlugins(value: unknown): string {
-  const { marketplaces } = z
-    .object({
-      marketplaces: z.array(
-        z.object({
-          name: z.string(),
-          plugins: z.array(
-            z.object({ name: z.string(), installed: z.boolean(), enabled: z.boolean() }),
-          ),
-        }),
-      ),
-    })
-    .parse(value);
-  const plugins = marketplaces.flatMap((marketplace) =>
-    marketplace.plugins.map(
-      (plugin) =>
-        `${plugin.name} (${marketplace.name})${plugin.installed ? (plugin.enabled ? ": installed" : ": installed, disabled") : ""}`,
-    ),
-  );
-  return listing("Plugins:", "No plugins are available.", plugins);
-}
-
-export function formatBackgroundTerminals(value: unknown): string {
-  const { data } = z
-    .object({ data: z.array(z.object({ command: z.string(), processId: z.string() })) })
-    .parse(value);
-  return listing(
-    "Background terminals:",
-    "No background terminals are running.",
-    data.map((terminal) => `${terminal.processId}: ${terminal.command}`),
-  );
-}
-
-const profilesSchema = z.object({
-  data: z.array(
-    z.object({ id: z.string(), description: z.string().nullish(), allowed: z.boolean() }),
-  ),
-});
-
-export function permissionProfiles(value: unknown): z.infer<typeof profilesSchema>["data"] {
-  return profilesSchema.parse(value).data;
-}
-
-/** Match `workspace` to Codex's built-in `:workspace` as well as an exact profile id. */
-export function pickPermissionProfile(
-  profiles: z.infer<typeof profilesSchema>["data"],
-  wanted: string,
-): string | undefined {
-  return (
-    profiles.find((profile) => profile.id === wanted)?.id ??
-    profiles.find((profile) => profile.id === `:${wanted}`)?.id
-  );
-}
-
-export function formatPermissionProfiles(profiles: z.infer<typeof profilesSchema>["data"]): string {
-  return listing(
-    "Permission profiles (choose one with /permissions <profile>):",
-    "Codex reported no permission profiles.",
-    profiles.map(
-      (profile) =>
-        `${profile.id}${profile.description ? `: ${profile.description}` : ""}${profile.allowed ? "" : " (not allowed)"}`,
-    ),
-  );
 }
 
 const collaborationModesSchema = z.object({

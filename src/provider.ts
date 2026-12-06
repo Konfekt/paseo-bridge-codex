@@ -1,3 +1,4 @@
+import { access } from "node:fs/promises";
 import { join } from "node:path";
 import { execCommand } from "@getpaseo/plugin/server";
 import {
@@ -46,7 +47,6 @@ export const CAPABILITIES = [
 
 const RECONNECT_DELAY_MS = 2_000;
 const MAX_RECONNECT_DELAY_MS = 30_000;
-const MAX_ATTACHMENTS = 128;
 const ACTIVATION_ATTEMPTS = 10;
 const ACTIVATION_RETRY_MS = 300;
 
@@ -172,7 +172,6 @@ function connection(
 ): ProviderConnection {
   const home = codexHome(launch);
   const sessions = new Map<string, AttachedThread>();
-  const unreadableThreadWarnings = new Map<string, string>();
   const listeners = new Set<(event: ProviderEvent) => void>();
   let rpc: RpcClient | undefined;
   let connecting: Promise<RpcClient> | undefined;
@@ -181,6 +180,9 @@ function connection(
   let closed = false;
   const emit = (event: ProviderEvent) => {
     if (!closed) for (const listener of listeners) listener(event);
+  };
+  const forget = (thread: AttachedThread) => {
+    if (attachments.get(thread.agentId) === thread) attachments.delete(thread.agentId);
   };
 
   function scheduleReconnect(): void {
@@ -223,15 +225,17 @@ function connection(
     if (rpc) return rpc;
     if (connecting) return connecting;
     const pending = (async () => {
+      const socket = join(home, "app-server-control", "app-server-control.sock");
       const client = await factory({
         ...launch,
-        args: [
-          ...launch.args,
-          "app-server",
-          "proxy",
-          "--sock",
-          join(home, "app-server-control", "app-server-control.sock"),
-        ],
+        args: [...launch.args, "app-server", "proxy", "--sock", socket],
+      }).catch(async (error: unknown) => {
+        // `codex app-server proxy` never starts the daemon and reports only a missing file.
+        if (await exists(socket)) throw error;
+        throw new Error(
+          `Codex's shared daemon is not running for CODEX_HOME ${home} (no socket at ${socket}). Start it with \`codex app-server daemon start\`, or by opening \`codex\` in a terminal, with the same CODEX_HOME, then retry.`,
+          { cause: error },
+        );
       });
       client.onMessage((event) => {
         try {
@@ -309,11 +313,6 @@ function connection(
       );
       const found = [];
       const candidates = stored.filter((saved) => ids.has(saved.id));
-      const candidateIds = new Set(candidates.map((saved) => saved.id));
-      for (const id of unreadableThreadWarnings.keys())
-        if (!candidateIds.has(id)) unreadableThreadWarnings.delete(id);
-      const readFailures: Error[] = [];
-      let readableThreads = 0;
       for (const saved of candidates) {
         let snapshot: unknown;
         try {
@@ -326,17 +325,12 @@ function connection(
           // Codex rejects that read with -32600. Transport and protocol failures
           // must still fail the scan so a disconnected daemon is never an empty list.
           if (!(error instanceof RpcResponseError) || error.code !== -32600) throw error;
-          const message = `Thread ${saved.id}: ${error.message}`;
-          readFailures.push(new Error(message, { cause: error }));
-          if (unreadableThreadWarnings.get(saved.id) !== message) {
-            console.warn(`Codex discovery skipped an unreadable thread; will retry: ${message}`);
-            unreadableThreadWarnings.set(saved.id, message);
-          }
+          console.warn(
+            `Codex discovery skipped an unreadable thread; will retry: Thread ${saved.id}: ${error.message}`,
+          );
           continue;
         }
         const { thread } = z.object({ thread: threadSchema }).parse(snapshot);
-        unreadableThreadWarnings.delete(saved.id);
-        readableThreads++;
         const terminal =
           thread.source === "cli" ||
           (thread.source === "vscode" && thread.originator === "codex-tui");
@@ -363,11 +357,6 @@ function connection(
           updatedAt: new Date(thread.updatedAt * 1000).toISOString(),
         });
       }
-      if (readFailures.length && readableThreads === 0)
-        throw new AggregateError(
-          readFailures,
-          `Codex discovery could not read any loaded thread: ${readFailures.map((error) => error.message).join("; ")}`,
-        );
       found.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
       emit({
         type: "sessions",
@@ -375,8 +364,6 @@ function connection(
         sessions: input.limit === undefined ? found : found.slice(0, input.limit),
       });
     } else if (input.type === "session.open") {
-      if (sessions.size >= MAX_ATTACHMENTS)
-        throw new Error(`Codex attachment limit exceeded (${MAX_ATTACHMENTS})`);
       if (sessions.has(input.sessionId)) throw new Error("Paseo session is already attached");
       const agentId = input.config.env[AGENT_ID_ENV];
       if (!agentId)
@@ -423,7 +410,7 @@ function connection(
         if (created) void activateWhenRegistered(thread);
       } catch (error) {
         sessions.delete(input.sessionId);
-        if (attachments.get(agentId) === thread) attachments.delete(agentId);
+        forget(thread);
         await thread.close();
         throw error;
       }
@@ -432,7 +419,7 @@ function connection(
       if (!thread) throw new Error("Unknown Codex attachment");
       if (input.type === "session.close") {
         sessions.delete(input.sessionId);
-        if (attachments.get(thread.agentId) === thread) attachments.delete(thread.agentId);
+        forget(thread);
         await thread.close();
         emit({ type: "session.closed", sessionId: input.sessionId });
         emit({ type: "request.completed", requestId: input.requestId });
@@ -484,7 +471,7 @@ function connection(
       closed = true;
       if (reconnectTimer) clearTimeout(reconnectTimer);
       for (const thread of sessions.values()) {
-        if (attachments.get(thread.agentId) === thread) attachments.delete(thread.agentId);
+        forget(thread);
         thread.disconnect(new Error("Provider closed"));
         await thread.close();
       }
@@ -494,4 +481,13 @@ function connection(
       listeners.clear();
     },
   };
+}
+
+async function exists(path: string): Promise<boolean> {
+  try {
+    await access(path);
+    return true;
+  } catch {
+    return false;
+  }
 }

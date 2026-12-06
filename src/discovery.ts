@@ -2,7 +2,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { errorMessage } from "./errors.js";
 import { PROVIDER_ID } from "./ids.js";
 
-export interface DiscoverableSession {
+interface DiscoverableSession {
   providerId: string;
   providerHandleId: string;
   cwd: string;

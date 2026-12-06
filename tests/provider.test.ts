@@ -8,7 +8,7 @@ import type {
 } from "@getpaseo/plugin/server/provider";
 import { describe, expect, it, vi } from "vitest";
 import { AGENT_ID_ENV, CAPABILITIES, createBridgeProvider } from "../src/provider.js";
-import { hiddenQuestionLabel, type QuestionVisibility } from "../src/questions.js";
+import type { QuestionVisibility } from "../src/questions.js";
 import { type RpcClient, type RpcMessage, RpcResponseError } from "../src/rpc.js";
 
 const threadId = "019a0000-0000-7000-8000-000000000001";
@@ -371,6 +371,63 @@ describe("shared-thread provider", () => {
           }),
         ),
       );
+    } finally {
+      await connection.close();
+    }
+  });
+
+  it("says when Codex's shared daemon is not running instead of a bare proxy error", async () => {
+    const bridge = createBridgeProvider(
+      async () => null,
+      visibleQuestions,
+      async () => {
+        throw new Error("No such file or directory (os error 2)");
+      },
+    );
+    const connection = await bridge.registration.connect({
+      versions: [1],
+      capabilities: [...CAPABILITIES],
+      launch,
+    });
+    const events: ProviderEvent[] = [];
+    connection.onEvent((event) => events.push(event));
+    try {
+      await connection.send(open);
+      const failed = JSON.stringify(events.find((event) => event.type === "request.failed"));
+      expect(failed).toContain(`Codex's shared daemon is not running for CODEX_HOME ${codexHome}`);
+      expect(failed).toContain("codex app-server daemon start");
+    } finally {
+      await connection.close();
+    }
+  });
+
+  it("explains a thread another Codex process holds instead of Codex's bare writer error", async () => {
+    const daemon = new NativeDaemon();
+    const original = daemon.request.bind(daemon);
+    daemon.request = async (method, params) => {
+      if (method === "thread/resume")
+        throw new RpcResponseError(-32600, `thread ${threadId} already has an active writer`);
+      return original(method, params);
+    };
+    const bridge = createBridgeProvider(
+      async () => null,
+      visibleQuestions,
+      async () => daemon,
+    );
+    const connection = await bridge.registration.connect({
+      versions: [1],
+      capabilities: [...CAPABILITIES],
+      launch,
+    });
+    const events: ProviderEvent[] = [];
+    connection.onEvent((event) => events.push(event));
+    try {
+      await connection.send(open);
+      const failed = JSON.stringify(events.find((event) => event.type === "request.failed"));
+      expect(failed).toContain(
+        `Codex thread ${threadId} is open in another Codex process, not in the shared Codex daemon`,
+      );
+      expect(failed).toContain(`codex --remote unix:// resume ${threadId}`);
     } finally {
       await connection.close();
     }
@@ -851,58 +908,6 @@ describe("shared-thread provider", () => {
     }
   });
 
-  it("opens hidden question history without consuming visible permission capacity", async () => {
-    const daemon = new NativeDaemon();
-    const questions = Array.from({ length: 130 }, (_, index) => ({
-      id: index === 129 ? "visible-question" : `hidden-question-${index}`,
-      type: "agentMessage",
-      delivery: "async",
-      text: `Question ${index}`,
-      questions: [{ title: `Question ${index}`, options: ["Continue"] }],
-    }));
-    const hidden = new Set(
-      questions.slice(0, 129).map((question) => hiddenQuestionLabel(question.id)),
-    );
-    const original = daemon.request.bind(daemon);
-    daemon.request = async (method, params) => {
-      if (method !== "thread/items/list") return original(method, params);
-      const { cursor, limit } = params as { cursor?: string; limit: number };
-      const offset = Number(cursor ?? 0);
-      const page = questions.slice(offset, offset + limit);
-      return {
-        data: page.map((item) => ({
-          turnId: "native-turn",
-          item,
-          startedAtMs: 1234,
-          completedAtMs: null,
-        })),
-        nextCursor: offset + page.length < questions.length ? String(offset + page.length) : null,
-      };
-    };
-    const bridge = createBridgeProvider(
-      async () => "native-turn",
-      { ...visibleQuestions, read: async () => hidden },
-      async () => daemon,
-    );
-    const connection = await bridge.registration.connect({
-      versions: [1],
-      capabilities: [...CAPABILITIES],
-      launch,
-    });
-    const events: ProviderEvent[] = [];
-    connection.onEvent((event) => events.push(event));
-    try {
-      await connection.send(open);
-      expect(events.find((event) => event.type === "request.failed")).toBeUndefined();
-      await bridge.activate("agent-1");
-      expect(events.filter((event) => event.type === "session.permission")).toEqual([
-        expect.objectContaining({ request: expect.objectContaining({ id: "visible-question" }) }),
-      ]);
-    } finally {
-      await connection.close();
-    }
-  });
-
   it("reconciles idle and closed thread notices using the native terminal outcome", async () => {
     const daemon = new NativeDaemon();
     let status = "inProgress";
@@ -1031,80 +1036,6 @@ describe("shared-thread provider", () => {
           state: "started",
         },
       ]);
-    } finally {
-      await connection.close();
-    }
-  });
-
-  it("recovers every queued update after activation buffer exhaustion", async () => {
-    const first = new NativeDaemon();
-    const recovered = new NativeDaemon();
-    const payloadSizeBytes = 5 * 1024 * 1024;
-    const installHistory = (daemon: NativeDaemon, afterRecovery: boolean) => {
-      const original = daemon.request.bind(daemon);
-      daemon.request = async (method, params) => {
-        if (method !== "thread/items/list") return original(method, params);
-        const index = Number((params as { cursor?: string }).cursor ?? 0);
-        return {
-          data: [
-            {
-              turnId: "native-turn",
-              item: {
-                id: index === 0 ? "pending-a" : "pending-b",
-                type: "agentMessage",
-                text:
-                  index === 0 && afterRecovery
-                    ? "Latest A after recovery"
-                    : (index === 0 ? "A" : "B").repeat(payloadSizeBytes),
-              },
-              startedAtMs: 1234,
-              completedAtMs: null,
-            },
-          ],
-          nextCursor: index === 0 ? "1" : null,
-        };
-      };
-    };
-    installHistory(recovered, true);
-    let connectionCount = 0;
-    const bridge = createBridgeProvider(
-      async () => "native-turn",
-      visibleQuestions,
-      async () => (connectionCount++ === 0 ? first : recovered),
-    );
-    const connection = await bridge.registration.connect({
-      versions: [1],
-      capabilities: [...CAPABILITIES],
-      launch,
-    });
-    let bufferExhausted = false;
-    let restored = false;
-    let latestASeen = false;
-    let fullBSeen = false;
-    connection.onEvent((event) => {
-      if (event.type === "session.notice") {
-        bufferExhausted ||=
-          event.notice.description?.includes("activation update buffer exceeded") === true;
-        restored ||= event.notice.description === "Codex connection restored.";
-      }
-      if (event.type !== "timeline.item" || event.item.type !== "assistant_message") return;
-      if (event.item.id === "pending-a" && event.item.text === "Latest A after recovery")
-        latestASeen = true;
-      if (event.item.id === "pending-b") {
-        expect(event.item.text).toBe("B".repeat(payloadSizeBytes));
-        fullBSeen = true;
-      }
-    });
-    try {
-      await connection.send(open);
-      // Updates arrive after opening but before the manager's activation handoff.
-      installHistory(first, false);
-      first.emit("item/completed", { threadId, turnId: "native-turn", itemId: "pending-a" });
-      await vi.waitFor(() => expect(bufferExhausted).toBe(true));
-      await vi.waitFor(() => expect(restored).toBe(true), { timeout: 5000 });
-      await bridge.activate("agent-1");
-      expect(latestASeen).toBe(true);
-      expect(fullBSeen).toBe(true);
     } finally {
       await connection.close();
     }
@@ -1920,7 +1851,7 @@ describe("shared-thread provider", () => {
     }
   });
 
-  it("lists healthy terminal threads when another thread disappears during discovery and retries it later", async () => {
+  it("lists healthy terminal threads and skips one that disappears during discovery, retrying it on the next pass", async () => {
     const daemon = new NativeDaemon();
     const original = daemon.request.bind(daemon);
     const unavailable = { ...nativeThread, id: "disappearing-thread" };
@@ -1962,7 +1893,7 @@ describe("shared-thread provider", () => {
         ).toEqual([open.persistence]);
       }
       expect(events.some((event) => event.type === "request.failed")).toBe(false);
-      expect(warn).toHaveBeenCalledOnce();
+      expect(warn).toHaveBeenCalledTimes(2);
       expect(warn).toHaveBeenCalledWith(
         expect.stringContaining("thread not loaded: disappearing-thread"),
       );
@@ -2011,45 +1942,6 @@ describe("shared-thread provider", () => {
       expect(events).toEqual([
         { type: "request.failed", requestId: "failed", error: { message: failure.message } },
       ]);
-    } finally {
-      await connection.close();
-    }
-  });
-
-  it("reports an all-rejected native thread listing instead of claiming no sessions exist", async () => {
-    const daemon = new NativeDaemon();
-    const original = daemon.request.bind(daemon);
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
-    daemon.request = async (method, params) => {
-      if (method === "thread/read") throw new RpcResponseError(-32600, "native read unavailable");
-      return original(method, params);
-    };
-    const bridge = createBridgeProvider(
-      async () => null,
-      visibleQuestions,
-      async () => daemon,
-    );
-    const connection = await bridge.registration.connect({
-      versions: [1],
-      capabilities: [...CAPABILITIES],
-      launch,
-    });
-    const events: ProviderEvent[] = [];
-    connection.onEvent((event) => events.push(event));
-    try {
-      await connection.send({ type: "sessions", requestId: "failed" });
-      expect(events).toEqual([
-        {
-          type: "request.failed",
-          requestId: "failed",
-          error: {
-            message: expect.stringContaining(
-              `Thread ${threadId}: RPC error -32600: native read unavailable`,
-            ),
-          },
-        },
-      ]);
-      expect(warn).toHaveBeenCalledOnce();
     } finally {
       await connection.close();
     }
@@ -2425,7 +2317,7 @@ describe("slash commands", () => {
       expect(announced).toMatchObject({ sessionId: open.sessionId });
       if (announced?.type !== "session.commands") throw new Error("No commands announced");
       expect(announced.commands.map((entry) => entry.name)).toEqual(
-        expect.arrayContaining(["btw", "compact", "review", "status", "goal", "rename"]),
+        expect.arrayContaining(["btw", "compact", "review", "status", "plan", "rename"]),
       );
 
       const renamed = await command("rename", "Release work");
@@ -2487,22 +2379,22 @@ describe("slash commands", () => {
         }),
       ]);
 
-      // Typed commands arrive as text when Paseo has not listed them; aliases work too.
-      const goal = await text("/goal");
-      expect(goal.events()).toContainEqual(
-        expect.objectContaining({ result: expect.objectContaining({ type: "turn" }) }),
-      );
-
-      const usage = await command("usage");
-      expect(usage.events()).toEqual([
-        expect.objectContaining({
-          type: "session.prompt_result",
-          result: {
-            type: "failed",
-            error: { message: "RPC error -32600: codex account authentication required" },
-          },
-        }),
-      ]);
+      // Commands the bridge no longer runs are rejected whether Paseo sends them as commands or text.
+      for (const submit of [() => text("/goal"), () => command("usage")]) {
+        const gone = await submit();
+        expect(gone.events()).toEqual([
+          expect.objectContaining({
+            result: {
+              type: "failed",
+              error: {
+                message: expect.stringMatching(
+                  /is a Codex terminal command and is not available from Paseo\. Use it in the Codex terminal\./,
+                ),
+              },
+            },
+          }),
+        ]);
+      }
 
       const rejected = await text("/diff");
       expect(rejected.events()).toEqual([
@@ -2534,7 +2426,7 @@ describe("slash commands", () => {
     }
   });
 
-  it("starts native turns for compact, review, init and plan prompts", async () => {
+  it("starts native turns for compact, review and plan prompts", async () => {
     const { daemon, connection, command, called } = await setup(
       {
         "thread/compact/start": () => {
@@ -2606,12 +2498,6 @@ describe("slash commands", () => {
         threadId,
         turn: { id: "remote-turn", status: "completed", error: null },
       });
-
-      const init = await command("init");
-      expect(called("turn/start").at(-1)?.params).toMatchObject({
-        input: [{ type: "text", text: expect.stringContaining("Generate a file named AGENTS.md") }],
-      });
-      expect(init.events()[0]).toMatchObject({ result: { type: "turn" } });
     } finally {
       await connection.close();
     }
