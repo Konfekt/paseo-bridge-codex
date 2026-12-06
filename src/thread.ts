@@ -1145,7 +1145,7 @@ function commandRoute(input: ProviderPrompt["input"]): SlashRoute | undefined {
 }
 
 /** Codex's answer for a thread that exists but has not written its rollout yet. */
-export function isUnmaterializedThread(error: unknown): boolean {
+function isUnmaterializedThread(error: unknown): boolean {
   return (
     error instanceof RpcResponseError &&
     error.code === -32600 &&

@@ -215,7 +215,7 @@ export function sideQuestionPrompt(question: string): string {
   ].join("\n");
 }
 
-export type ReviewTarget =
+type ReviewTarget =
   | { type: "uncommittedChanges" }
   | { type: "baseBranch"; branch: string }
   | { type: "commit"; sha: string }
@@ -232,7 +232,7 @@ export function parseReviewTarget(args: string): ReviewTarget {
   return { type: "custom", instructions: args };
 }
 
-export type GoalAction =
+type GoalAction =
   | { type: "show" }
   | { type: "clear" }
   | { type: "status"; status: "paused" | "active" | "complete" }

@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { errorMessage } from "./errors.js";
 import { PLUGIN_ID } from "./ids.js";
 
-export interface PlacedSession {
+interface PlacedSession {
   providerId: string;
   providerHandleId: string;
   cwd: string;

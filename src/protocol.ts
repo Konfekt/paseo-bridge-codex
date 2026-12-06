@@ -13,7 +13,7 @@ const CODEX_TESTED_LINE = CODEX_TESTED_VERSION.replace(/\.\d+$/, ".x");
  * `verified`: within the tested range. `tentative`: newer than the tested range, or a
  * pre-release at or above the minimum; accepted with a warning. `unsupported`: rejected.
  */
-export type CodexSupport = "verified" | "tentative" | "unsupported";
+type CodexSupport = "verified" | "tentative" | "unsupported";
 
 interface Release {
   core: readonly [number, number, number];
@@ -72,7 +72,7 @@ function tentativeReason(version: string, range: string): string {
     : `is newer than the tested range (${range})`;
 }
 
-export function tentativeCodexWarning(component: string, version: string): string {
+function tentativeCodexWarning(component: string, version: string): string {
   return `${component} ${version} ${tentativeReason(version, `${CODEX_MIN_VERSION} to ${CODEX_TESTED_LINE}`)}; continuing tentatively. Report problems and pin a tested release if sessions misbehave.`;
 }
 
@@ -170,7 +170,7 @@ export const turnSchema = z.object({
   error: z.object({ message: z.string() }).nullable().optional(),
 });
 export type NativeTurn = z.infer<typeof turnSchema>;
-export const itemEntrySchema = z.object({
+const itemEntrySchema = z.object({
   turnId: z.string(),
   item: z.unknown(),
   startedAtMs: z.number().nullable(),
