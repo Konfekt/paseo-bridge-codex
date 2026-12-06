@@ -182,6 +182,9 @@ function connection(
   const emit = (event: ProviderEvent) => {
     if (!closed) for (const listener of listeners) listener(event);
   };
+  const forget = (thread: AttachedThread) => {
+    if (attachments.get(thread.agentId) === thread) attachments.delete(thread.agentId);
+  };
 
   function scheduleReconnect(): void {
     if (closed || reconnectTimer || sessions.size === 0) return;
@@ -423,7 +426,7 @@ function connection(
         if (created) void activateWhenRegistered(thread);
       } catch (error) {
         sessions.delete(input.sessionId);
-        if (attachments.get(agentId) === thread) attachments.delete(agentId);
+        forget(thread);
         await thread.close();
         throw error;
       }
@@ -432,7 +435,7 @@ function connection(
       if (!thread) throw new Error("Unknown Codex attachment");
       if (input.type === "session.close") {
         sessions.delete(input.sessionId);
-        if (attachments.get(thread.agentId) === thread) attachments.delete(thread.agentId);
+        forget(thread);
         await thread.close();
         emit({ type: "session.closed", sessionId: input.sessionId });
         emit({ type: "request.completed", requestId: input.requestId });
@@ -484,7 +487,7 @@ function connection(
       closed = true;
       if (reconnectTimer) clearTimeout(reconnectTimer);
       for (const thread of sessions.values()) {
-        if (attachments.get(thread.agentId) === thread) attachments.delete(thread.agentId);
+        forget(thread);
         thread.disconnect(new Error("Provider closed"));
         await thread.close();
       }
