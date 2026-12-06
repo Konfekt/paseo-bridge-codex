@@ -63,26 +63,11 @@ Discovery starts with the plugin and requests Paseo's provider snapshot before e
 
 Each pass also reconciles attached threads' native turn state, repairing missed start or completion events without replaying the full transcript. Native thread-status changes and closure trigger the same check through the existing refresh scheduler. Closing a terminal retains the session; **running** means a native turn is active, not that the terminal remains open. Archive finished sessions in Paseo to remove them from the active list and exclude them from discovery.
 
-If Paseo uses a different environment, merge an explicit `agents.providers.codex-terminal` override into its configuration:
-
-```json
-{
-  "agents": {
-    "providers": {
-      "codex-terminal": {
-        "command": ["/absolute/path/to/codex"],
-        "env": { "CODEX_HOME": "/absolute/path/to/codex-home" }
-      }
-    }
-  }
-}
-```
-
-Use the actual binary and home paths. Reload Paseo after changing the configuration. The plugin uses the Paseo launcher's explicit `PASEO_HOME`; a custom launcher must supply it. The provider environment selects Codex.
+To point the provider at a different Codex binary or home, set `agents.providers.codex-terminal.command` and `.env.CODEX_HOME` in Paseo's `config.json` and reload Paseo. The plugin needs the launcher's `PASEO_HOME`.
 
 ### Remote hosts
 
-Discovery runs inside the Paseo daemon and finds it through `$PASEO_HOME/paseo.pid`, on any listen address or port, TCP or Unix socket. A password-protected daemon admits it with `$PASEO_HOME/local-credential`, so no password is configured. `PASEO_HOST` is not used. Codex threads are read from the provider's `CODEX_HOME` and attached through that home's Codex daemon socket. Codex, its home and the daemon therefore have to be on the same machine. For Codex on another machine, install Paseo and this plugin there and add that daemon as a host in the Paseo app, for example with `paseo host add` or by pairing the app with it. Its threads then appear under that host.
+Codex, its home and its daemon must be on the same machine as the Paseo daemon that runs the plugin. For Codex on another machine, install Paseo and this plugin there and add that host in the Paseo app.
 
 ## Operation
 
