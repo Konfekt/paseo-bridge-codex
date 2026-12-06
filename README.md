@@ -78,7 +78,7 @@ If Paseo uses a different environment, merge an explicit `agents.providers.codex
 }
 ```
 
-Use the actual binary and home paths. Reload Paseo after changing the configuration. The plugin uses the Paseo launcher's explicit `PASEO_HOME`; a custom launcher must supply it. The diagnostic CLI's `--paseo-home` selects Paseo, not Codex; the provider environment selects Codex.
+Use the actual binary and home paths. Reload Paseo after changing the configuration. The plugin uses the Paseo launcher's explicit `PASEO_HOME`; a custom launcher must supply it. The provider environment selects Codex.
 
 ### Remote hosts
 
@@ -86,22 +86,19 @@ Discovery runs inside the Paseo daemon and finds it through `$PASEO_HOME/paseo.p
 
 ## Operation
 
-| Command or action                                     | Result                                                                                                           |
-| ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| Enable the plugin                                     | Start the host's discovery worker automatically.                                                                 |
-| `node server/cli.js once`                             | Run one diagnostic discovery pass; exit nonzero if an attachment fails.                                          |
-| `node server/cli.js once --paseo-home /absolute/path` | Run that pass against the selected local Paseo home using its existing credentials.                              |
-| `node server/cli.js --help`                           | Print CLI usage.                                                                                                 |
-| New agent in Paseo, provider **Codex Terminal**       | Start a thread on the shared daemon; continue it in a terminal with `codex --remote unix:// resume <thread-id>`. |
-| Send text in Paseo                                    | Start a native turn when idle, or steer the admitted active turn.                                                |
-| Type a `/command` in Paseo                            | Run a Codex command through the app-server; see [Slash commands](#slash-commands).                               |
-| Hide an async question                                | Remove its Paseo card permanently for this attachment, without sending a native answer.                          |
-| Close the terminal                                    | Retain the thread in Paseo.                                                                                      |
-| Archive the Paseo entry                               | Exclude it from subsequent discovery passes; release its attachment.                                             |
-| Disable the plugin                                    | Stop discovery and release bridge connections; leave Codex execution and saved pointers intact.                  |
-| Restart Paseo with the plugin enabled                 | Restart discovery and activate saved attachments under their original Paseo agent IDs.                           |
+| Command or action                               | Result                                                                                                           |
+| ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| Enable the plugin                               | Start the host's discovery worker automatically.                                                                 |
+| New agent in Paseo, provider **Codex Terminal** | Start a thread on the shared daemon; continue it in a terminal with `codex --remote unix:// resume <thread-id>`. |
+| Send text in Paseo                              | Start a native turn when idle, or steer the admitted active turn.                                                |
+| Type a `/command` in Paseo                      | Run a Codex command through the app-server; see [Slash commands](#slash-commands).                               |
+| Hide an async question                          | Remove its Paseo card permanently for this attachment, without sending a native answer.                          |
+| Close the terminal                              | Retain the thread in Paseo.                                                                                      |
+| Archive the Paseo entry                         | Exclude it from subsequent discovery passes; release its attachment.                                             |
+| Disable the plugin                              | Stop discovery and release bridge connections; leave Codex execution and saved pointers intact.                  |
+| Restart Paseo with the plugin enabled           | Restart discovery and activate saved attachments under their original Paseo agent IDs.                           |
 
-After installing the package as a CLI, `paseo-bridge-codex` replaces `node server/cli.js`; its default is one pass. For checkout updates, rebuild and run `paseo plugin reload paseo-bridge-codex`.
+For checkout updates, rebuild and run `paseo plugin reload paseo-bridge-codex`.
 
 ## Slash commands
 
@@ -162,7 +159,7 @@ Codex lets only one process write a thread. The shared daemon holds every thread
 - **Long histories:** Native history streams in pages of at most 100 items, so initial import, restart and reconnect keep the complete history without a cutoff or a payload cache in the bridge. Paseo itself keeps its timeline in memory.
 - **Resources:** Fixed limits turn runaway input into an error instead of silent truncation: 128 attachments per provider connection, a 60-second deadline per history scan, 8 MiB per RPC message, 128 pending requests with a 15-second deadline, and 8 MiB or 64 MiB metadata budgets for deduplication and question scans. Fingerprints are kept for exact deduplication because Paseo does not preserve identity for every timeline type.
 
-For a missing socket, start normal daemon-backed Codex under the provider's configured `CODEX_HOME`; the bridge never starts a separate execution server. For a version error, align Paseo, the Codex CLI, and the running Codex daemon with the supported releases. Already-open embedded terminals do not switch to the daemon automatically; finish active work, close them, then resume those conversations through daemon-backed Codex. For a stale or deleted thread, archive its Paseo entry; other discoveries continue despite that attachment's error. Discovery failures appear in Paseo's plugin logs; `once` also reports them directly.
+For a missing socket, start normal daemon-backed Codex under the provider's configured `CODEX_HOME`; the bridge never starts a separate execution server. For a version error, align Paseo, the Codex CLI, and the running Codex daemon with the supported releases. Already-open embedded terminals do not switch to the daemon automatically; finish active work, close them, then resume those conversations through daemon-backed Codex. For a stale or deleted thread, archive its Paseo entry; other discoveries continue despite that attachment's error. Discovery failures appear in Paseo's plugin logs.
 
 ## Development and evidence
 

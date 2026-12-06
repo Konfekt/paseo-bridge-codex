@@ -47,7 +47,6 @@ for (const required of [
   "package/index.server.ts",
   "package/server/activation.js",
   "package/server/provider.js",
-  "package/server/cli.js",
   "package/README.md",
 ])
   assert(entries.includes(required), `Missing package entry: ${required}`);
@@ -68,18 +67,6 @@ execFileSync("pnpm", ["install", "--offline", "--prod", "--frozen-lockfile"], {
   timeout: preparationTimeoutMs,
   stdio: "inherit",
 });
-const manifest = JSON.parse(await readFile(join(extracted, "package.json"), "utf8"));
-assert.equal(manifest.bin["paseo-bridge-codex"], "server/cli.js");
-const help = execFileSync(
-  process.execPath,
-  [join(extracted, manifest.bin["paseo-bridge-codex"]), "--help"],
-  {
-    ...options,
-    encoding: "utf8",
-  },
-);
-assert.match(help, /Usage: paseo-bridge-codex/);
-assert.match(help, /\[once\]/);
 execFileSync(
   process.execPath,
   [
