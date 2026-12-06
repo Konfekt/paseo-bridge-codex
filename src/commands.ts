@@ -236,11 +236,6 @@ export function formatStatus(status: {
   return lines.join("\n");
 }
 
-/** Item lists with a heading, or a fallback line when there is nothing to show. */
-function listing(heading: string, empty: string, items: string[]): string {
-  return items.length ? [heading, ...items.map((item) => `- ${item}`)].join("\n") : empty;
-}
-
 const collaborationModesSchema = z.object({
   data: z.array(
     z.object({
@@ -283,16 +278,17 @@ export function formatModels(
   models: readonly ModelChoice[],
   current: { model: string | null; effort: string | null },
 ): string {
-  return listing(
-    `Model: ${current.model ?? "unknown"}${current.effort ? ` (${current.effort})` : ""}. Choose one with /model <model> [<effort>]:`,
-    "Codex reported no models.",
-    models.map((model) => {
+  const heading = `Model: ${current.model ?? "unknown"}${current.effort ? ` (${current.effort})` : ""}. Choose one with /model <model> [<effort>]:`;
+  if (!models.length) return "Codex reported no models.";
+  return [
+    heading,
+    ...models.map((model) => {
       const efforts = model.thinkingOptions?.map((option) => option.id) ?? [];
       const label = model.label && model.label !== model.id ? ` (${model.label})` : "";
       const mark = model.id === current.model ? " [current]" : "";
-      return `${model.id}${label}${mark}${efforts.length ? `: ${efforts.join(", ")}` : ""}`;
+      return `- ${model.id}${label}${mark}${efforts.length ? `: ${efforts.join(", ")}` : ""}`;
     }),
-  );
+  ].join("\n");
 }
 
 /** Resolve `/model <model> [<effort>]` against Codex's catalog. */

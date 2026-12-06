@@ -14,7 +14,6 @@ This file describes what the automated checks cover for the current dependency s
 ### Version-dependent behavior
 
 - `/btw` during a running turn needs Codex 0.171 (`thread/sample` `allowInProgressTurn`); 0.164 rejects it and the bridge says so.
-- `hooks/list` in 0.171 and newer rejects a request that names both `threadId` and `cwds`; the bridge sends only `threadId`.
 - The bridge ignores fields it does not read, such as `agentMessage` `moderation.display`, `outputDeferred` and the optional `thread/list` filters, so adding them upstream is harmless.
 - Since Paseo 0.19 a timeline read is served from host-stored history without starting the agent's provider session, so discovery lists the agent's commands to load it. The host test's restart step catches a regression. Hosts from 0.14.0 to 0.16.x are accepted by the manifest but not re-run with the current suite.
 
@@ -23,7 +22,7 @@ This file describes what the automated checks cover for the current dependency s
 For a new **Codex** release:
 1. Bump `@openai/codex` in `package.json` and run `pnpm install`.
 2. Compare Codex's terminal commands in `codex-rs/tui/src/slash_command.rs` with `BRIDGE_COMMANDS` and `TERMINAL_ONLY_COMMANDS` in `src/commands.ts`. A new name reaches the model as text until it is listed there.
-3. Compare the generated bindings, for example `codex app-server generate-ts --experimental --out <dir>` for the old and new versions, then `diff -r`. Look at the methods listed above, `Thread`, `Turn`, `ThreadStatus`, `ThreadItem`, `ThreadItemEntry`, the server request types in `permissions.ts`, and `InitializeResponse`.
+3. Compare the generated bindings, for example `codex app-server generate-ts --experimental --out <dir>` for the old and new versions, then `diff -r`. Look at the methods the bridge still calls (`initialize`, `thread/list`, `thread/loaded/list`, `thread/read`, `thread/resume`, `thread/items/list`, `thread/turns/list`, `thread/start`, `thread/unsubscribe`, `turn/start`, `turn/steer`, `turn/interrupt`, `thread/sample`, `thread/compact/start`, `review/start`, `thread/name/set`, `thread/goal/get`, `thread/settings/update`, `collaborationMode/list`, `model/list`), `Thread`, `Turn`, `ThreadStatus`, `ThreadItem`, `ThreadItemEntry`, the server request types in `permissions.ts`, and `InitializeResponse`.
 4. Check that the control socket path and `app-server proxy --sock` are unchanged (`codex app-server proxy --help`).
 5. Raise `CODEX_TESTED_VERSION` to the pinned release and run `pnpm verify`. `tests/codex-contract.test.ts` starts the pinned daemon and asserts that it reports `CODEX_TESTED_VERSION`. To check the minimum too, run `PBC_CODEX_BINARY=/path/to/codex-0.164.0 pnpm vitest run tests/codex-contract.test.ts`.
 6. If something fails, keep the previous `CODEX_TESTED_VERSION` and pin until fixed. Users on the new release get the tentative-version warning, but the bridge keeps working.
