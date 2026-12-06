@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import { isAbsolute, resolve } from "node:path";
 import type { ProviderLaunch, ProviderPersistence } from "@getpaseo/plugin/server/provider";
 import { z } from "zod";
@@ -141,7 +140,6 @@ const MAX_LIST_ITEMS = 10_000;
 const PAGE_SIZE = 100;
 const MAX_LIST_PAGES = 200;
 const HISTORY_SCAN_TIMEOUT_MS = 60_000;
-const MAX_CURSOR_FINGERPRINTS = 256;
 export const pointerSchema = z
   .object({
     version: z.literal(1),
@@ -254,7 +252,7 @@ export function readTurns(
   );
 }
 
-/** History length is unrestricted; each scan has bounded frames, time and cursor state. */
+/** History length is unrestricted; each scan has bounded frames and time, and stops on a repeated cursor. */
 async function* readNativeHistory<T>(
   rpc: RpcClient,
   method: string,
@@ -264,7 +262,6 @@ async function* readNativeHistory<T>(
 ): AsyncGenerator<T> {
   const deadline = Date.now() + HISTORY_SCAN_TIMEOUT_MS;
   let cursor: string | null = null;
-  // Native cursors are opaque. Retain hashes rather than arbitrary cursor payloads.
   const cursors = new Set<string>();
   while (true) {
     if (!isCurrent()) throw new Error("Codex attachment changed during history scan");
@@ -282,14 +279,9 @@ async function* readNativeHistory<T>(
     if (Date.now() >= deadline) throw new Error("Codex history scan exceeded 60 seconds");
     for (const entry of response.data) yield entry;
     if (response.nextCursor === null) return;
-    const fingerprint = createHash("sha256").update(response.nextCursor).digest("hex");
-    if (!response.data.length || cursors.has(fingerprint))
+    if (!response.data.length || cursors.has(response.nextCursor))
       throw new Error(`${method} pagination did not advance`);
-    cursors.add(fingerprint);
-    if (cursors.size > MAX_CURSOR_FINGERPRINTS) {
-      const oldest = cursors.values().next().value;
-      if (oldest !== undefined) cursors.delete(oldest);
-    }
+    cursors.add(response.nextCursor);
     cursor = response.nextCursor;
   }
 }
