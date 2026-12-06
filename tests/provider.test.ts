@@ -2305,9 +2305,6 @@ describe("slash commands", () => {
         "thread/goal/get": () => ({
           goal: { objective: "Ship it", status: "active", tokenBudget: null, tokensUsed: 0 },
         }),
-        "account/rateLimits/read": () => {
-          throw new RpcResponseError(-32600, "codex account authentication required");
-        },
       },
       null,
     );
