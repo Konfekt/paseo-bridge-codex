@@ -401,6 +401,38 @@ describe("shared-thread provider", () => {
     }
   });
 
+  it("explains a thread another Codex process holds instead of Codex's bare writer error", async () => {
+    const daemon = new NativeDaemon();
+    const original = daemon.request.bind(daemon);
+    daemon.request = async (method, params) => {
+      if (method === "thread/resume")
+        throw new RpcResponseError(-32600, `thread ${threadId} already has an active writer`);
+      return original(method, params);
+    };
+    const bridge = createBridgeProvider(
+      async () => null,
+      visibleQuestions,
+      async () => daemon,
+    );
+    const connection = await bridge.registration.connect({
+      versions: [1],
+      capabilities: [...CAPABILITIES],
+      launch,
+    });
+    const events: ProviderEvent[] = [];
+    connection.onEvent((event) => events.push(event));
+    try {
+      await connection.send(open);
+      const failed = JSON.stringify(events.find((event) => event.type === "request.failed"));
+      expect(failed).toContain(
+        `Codex thread ${threadId} is open in another Codex process, not in the shared Codex daemon`,
+      );
+      expect(failed).toContain(`codex --remote unix:// resume ${threadId}`);
+    } finally {
+      await connection.close();
+    }
+  });
+
   it("attaches an imported thread without starting one or applying Paseo's defaults", async () => {
     const daemon = new NativeDaemon();
     const bridge = createBridgeProvider(

@@ -142,7 +142,13 @@ export class AttachedThread {
         model: z.string().nullish(),
         reasoningEffort: z.string().nullish(),
       })
-      .parse(await rpc.request("thread/resume", { threadId: this.threadId, excludeTurns: true }));
+      .parse(
+        await rpc
+          .request("thread/resume", { threadId: this.threadId, excludeTurns: true })
+          .catch((error: unknown) => {
+            throw explainWriterConflict(error, this.threadId);
+          }),
+      );
     if (response.thread.id !== this.threadId) throw new Error("Codex resumed a different thread");
     if (response.thread.canAcceptDirectInput !== true)
       throw new Error("Codex thread does not accept direct input");
@@ -1009,6 +1015,18 @@ export class AttachedThread {
     this.fingerprints.set(projected.id, fingerprint);
     return snapshot;
   }
+}
+
+/** Codex's writer error names neither the holder nor the way out; this names the way out. */
+function explainWriterConflict(error: unknown, threadId: string): unknown {
+  if (
+    !(error instanceof RpcResponseError && error.message.includes("already has an active writer"))
+  )
+    return error;
+  return new Error(
+    `Codex thread ${threadId} is open in another Codex process, not in the shared Codex daemon. Codex lets one process write a thread: close it there, then continue it in a terminal with \`codex --remote unix:// resume ${threadId}\` so Paseo and the terminal share it.`,
+    { cause: error },
+  );
 }
 
 /** The bridge command or terminal-only rejection a prompt names, if any. */
