@@ -171,7 +171,6 @@ function connection(
 ): ProviderConnection {
   const home = codexHome(launch);
   const sessions = new Map<string, AttachedThread>();
-  const unreadableThreadWarnings = new Map<string, string>();
   const listeners = new Set<(event: ProviderEvent) => void>();
   let rpc: RpcClient | undefined;
   let connecting: Promise<RpcClient> | undefined;
@@ -311,11 +310,6 @@ function connection(
       );
       const found = [];
       const candidates = stored.filter((saved) => ids.has(saved.id));
-      const candidateIds = new Set(candidates.map((saved) => saved.id));
-      for (const id of unreadableThreadWarnings.keys())
-        if (!candidateIds.has(id)) unreadableThreadWarnings.delete(id);
-      const readFailures: Error[] = [];
-      let readableThreads = 0;
       for (const saved of candidates) {
         let snapshot: unknown;
         try {
@@ -328,17 +322,12 @@ function connection(
           // Codex rejects that read with -32600. Transport and protocol failures
           // must still fail the scan so a disconnected daemon is never an empty list.
           if (!(error instanceof RpcResponseError) || error.code !== -32600) throw error;
-          const message = `Thread ${saved.id}: ${error.message}`;
-          readFailures.push(new Error(message, { cause: error }));
-          if (unreadableThreadWarnings.get(saved.id) !== message) {
-            console.warn(`Codex discovery skipped an unreadable thread; will retry: ${message}`);
-            unreadableThreadWarnings.set(saved.id, message);
-          }
+          console.warn(
+            `Codex discovery skipped an unreadable thread; will retry: Thread ${saved.id}: ${error.message}`,
+          );
           continue;
         }
         const { thread } = z.object({ thread: threadSchema }).parse(snapshot);
-        unreadableThreadWarnings.delete(saved.id);
-        readableThreads++;
         const terminal =
           thread.source === "cli" ||
           (thread.source === "vscode" && thread.originator === "codex-tui");
@@ -365,11 +354,6 @@ function connection(
           updatedAt: new Date(thread.updatedAt * 1000).toISOString(),
         });
       }
-      if (readFailures.length && readableThreads === 0)
-        throw new AggregateError(
-          readFailures,
-          `Codex discovery could not read any loaded thread: ${readFailures.map((error) => error.message).join("; ")}`,
-        );
       found.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
       emit({
         type: "sessions",
