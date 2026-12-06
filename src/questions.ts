@@ -9,8 +9,6 @@ import { readAnswers } from "./permissions.js";
 const replyOpen = "<send_user_message_question_reply>";
 const replyClose = "</send_user_message_question_reply>";
 const asyncQuestionName = "request_user_input_async";
-const MAX_QUESTION_SCAN_BYTES = 8 * 1024 * 1024;
-const MAX_HIDDEN_QUESTION_BYTES = 8 * 1024 * 1024;
 const HIDDEN_QUESTION_LABEL_PREFIX = "bridge.codex.hidden-question.";
 
 export interface QuestionVisibility {
@@ -25,14 +23,10 @@ export function hiddenQuestionLabel(questionId: string): string {
 
 export function readHiddenQuestionLabels(labels: Record<string, string>): ReadonlySet<string> {
   const hidden = new Set<string>();
-  let sizeBytes = 0;
   for (const [key, value] of Object.entries(labels)) {
     if (!key.startsWith(HIDDEN_QUESTION_LABEL_PREFIX)) continue;
     if (!/^[a-f0-9]{64}$/.test(key.slice(HIDDEN_QUESTION_LABEL_PREFIX.length)) || value !== "true")
       throw new Error("Invalid Codex hidden-question preference in Paseo agent labels");
-    sizeBytes += Buffer.byteLength(key);
-    if (sizeBytes > MAX_HIDDEN_QUESTION_BYTES)
-      throw new Error("Codex hidden-question preferences exceeded 8 MiB");
     hidden.add(key);
   }
   return hidden;
@@ -70,7 +64,6 @@ export type AsyncQuestion = {
 export class AsyncQuestionProjection {
   private readonly answered = new Set<string>();
   private readonly messages = new Map<string, z.infer<typeof asyncQuestionSchema>>();
-  private sizeBytes = 0;
 
   add(item: unknown): void {
     const question = asyncQuestionSchema.safeParse(item);
@@ -82,13 +75,7 @@ export class AsyncQuestionProjection {
         )
       )
         return;
-      const previous = this.messages.get(message.id);
-      this.sizeBytes +=
-        Buffer.byteLength(JSON.stringify(message)) -
-        (previous ? Buffer.byteLength(JSON.stringify(previous)) : 0);
       this.messages.set(message.id, message);
-      if (this.sizeBytes > MAX_QUESTION_SCAN_BYTES)
-        throw new Error("Codex question scan metadata exceeded 8 MiB");
       return;
     }
     const user = userSchema.safeParse(item);
@@ -109,22 +96,15 @@ export class AsyncQuestionProjection {
     const parsed = repliesSchema.safeParse(value);
     if (!parsed.success) return;
     for (const reply of Array.isArray(parsed.data) ? parsed.data : [parsed.data]) {
-      if (!this.answered.has(reply.questionItemId)) {
-        this.answered.add(reply.questionItemId);
-        this.sizeBytes += Buffer.byteLength(reply.questionItemId);
-      }
+      this.answered.add(reply.questionItemId);
     }
     for (const [id, message] of this.messages)
       if (
         message.questions.every((_, index) =>
           this.answered.has(JSON.stringify([asyncQuestionName, id, index])),
         )
-      ) {
+      )
         this.messages.delete(id);
-        this.sizeBytes -= Buffer.byteLength(JSON.stringify(message));
-      }
-    if (this.sizeBytes > MAX_QUESTION_SCAN_BYTES)
-      throw new Error("Codex question scan metadata exceeded 8 MiB");
   }
 
   pending(): Map<string, AsyncQuestion> {

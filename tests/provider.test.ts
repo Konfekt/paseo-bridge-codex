@@ -8,7 +8,7 @@ import type {
 } from "@getpaseo/plugin/server/provider";
 import { describe, expect, it, vi } from "vitest";
 import { AGENT_ID_ENV, CAPABILITIES, createBridgeProvider } from "../src/provider.js";
-import { hiddenQuestionLabel, type QuestionVisibility } from "../src/questions.js";
+import type { QuestionVisibility } from "../src/questions.js";
 import { type RpcClient, type RpcMessage, RpcResponseError } from "../src/rpc.js";
 
 const threadId = "019a0000-0000-7000-8000-000000000001";
@@ -851,58 +851,6 @@ describe("shared-thread provider", () => {
     }
   });
 
-  it("opens hidden question history without consuming visible permission capacity", async () => {
-    const daemon = new NativeDaemon();
-    const questions = Array.from({ length: 130 }, (_, index) => ({
-      id: index === 129 ? "visible-question" : `hidden-question-${index}`,
-      type: "agentMessage",
-      delivery: "async",
-      text: `Question ${index}`,
-      questions: [{ title: `Question ${index}`, options: ["Continue"] }],
-    }));
-    const hidden = new Set(
-      questions.slice(0, 129).map((question) => hiddenQuestionLabel(question.id)),
-    );
-    const original = daemon.request.bind(daemon);
-    daemon.request = async (method, params) => {
-      if (method !== "thread/items/list") return original(method, params);
-      const { cursor, limit } = params as { cursor?: string; limit: number };
-      const offset = Number(cursor ?? 0);
-      const page = questions.slice(offset, offset + limit);
-      return {
-        data: page.map((item) => ({
-          turnId: "native-turn",
-          item,
-          startedAtMs: 1234,
-          completedAtMs: null,
-        })),
-        nextCursor: offset + page.length < questions.length ? String(offset + page.length) : null,
-      };
-    };
-    const bridge = createBridgeProvider(
-      async () => "native-turn",
-      { ...visibleQuestions, read: async () => hidden },
-      async () => daemon,
-    );
-    const connection = await bridge.registration.connect({
-      versions: [1],
-      capabilities: [...CAPABILITIES],
-      launch,
-    });
-    const events: ProviderEvent[] = [];
-    connection.onEvent((event) => events.push(event));
-    try {
-      await connection.send(open);
-      expect(events.find((event) => event.type === "request.failed")).toBeUndefined();
-      await bridge.activate("agent-1");
-      expect(events.filter((event) => event.type === "session.permission")).toEqual([
-        expect.objectContaining({ request: expect.objectContaining({ id: "visible-question" }) }),
-      ]);
-    } finally {
-      await connection.close();
-    }
-  });
-
   it("reconciles idle and closed thread notices using the native terminal outcome", async () => {
     const daemon = new NativeDaemon();
     let status = "inProgress";
@@ -1031,80 +979,6 @@ describe("shared-thread provider", () => {
           state: "started",
         },
       ]);
-    } finally {
-      await connection.close();
-    }
-  });
-
-  it("recovers every queued update after activation buffer exhaustion", async () => {
-    const first = new NativeDaemon();
-    const recovered = new NativeDaemon();
-    const payloadSizeBytes = 5 * 1024 * 1024;
-    const installHistory = (daemon: NativeDaemon, afterRecovery: boolean) => {
-      const original = daemon.request.bind(daemon);
-      daemon.request = async (method, params) => {
-        if (method !== "thread/items/list") return original(method, params);
-        const index = Number((params as { cursor?: string }).cursor ?? 0);
-        return {
-          data: [
-            {
-              turnId: "native-turn",
-              item: {
-                id: index === 0 ? "pending-a" : "pending-b",
-                type: "agentMessage",
-                text:
-                  index === 0 && afterRecovery
-                    ? "Latest A after recovery"
-                    : (index === 0 ? "A" : "B").repeat(payloadSizeBytes),
-              },
-              startedAtMs: 1234,
-              completedAtMs: null,
-            },
-          ],
-          nextCursor: index === 0 ? "1" : null,
-        };
-      };
-    };
-    installHistory(recovered, true);
-    let connectionCount = 0;
-    const bridge = createBridgeProvider(
-      async () => "native-turn",
-      visibleQuestions,
-      async () => (connectionCount++ === 0 ? first : recovered),
-    );
-    const connection = await bridge.registration.connect({
-      versions: [1],
-      capabilities: [...CAPABILITIES],
-      launch,
-    });
-    let bufferExhausted = false;
-    let restored = false;
-    let latestASeen = false;
-    let fullBSeen = false;
-    connection.onEvent((event) => {
-      if (event.type === "session.notice") {
-        bufferExhausted ||=
-          event.notice.description?.includes("activation update buffer exceeded") === true;
-        restored ||= event.notice.description === "Codex connection restored.";
-      }
-      if (event.type !== "timeline.item" || event.item.type !== "assistant_message") return;
-      if (event.item.id === "pending-a" && event.item.text === "Latest A after recovery")
-        latestASeen = true;
-      if (event.item.id === "pending-b") {
-        expect(event.item.text).toBe("B".repeat(payloadSizeBytes));
-        fullBSeen = true;
-      }
-    });
-    try {
-      await connection.send(open);
-      // Updates arrive after opening but before the manager's activation handoff.
-      installHistory(first, false);
-      first.emit("item/completed", { threadId, turnId: "native-turn", itemId: "pending-a" });
-      await vi.waitFor(() => expect(bufferExhausted).toBe(true));
-      await vi.waitFor(() => expect(restored).toBe(true), { timeout: 5000 });
-      await bridge.activate("agent-1");
-      expect(latestASeen).toBe(true);
-      expect(fullBSeen).toBe(true);
     } finally {
       await connection.close();
     }

@@ -46,7 +46,6 @@ export const CAPABILITIES = [
 
 const RECONNECT_DELAY_MS = 2_000;
 const MAX_RECONNECT_DELAY_MS = 30_000;
-const MAX_ATTACHMENTS = 128;
 const ACTIVATION_ATTEMPTS = 10;
 const ACTIVATION_RETRY_MS = 300;
 
@@ -378,8 +377,6 @@ function connection(
         sessions: input.limit === undefined ? found : found.slice(0, input.limit),
       });
     } else if (input.type === "session.open") {
-      if (sessions.size >= MAX_ATTACHMENTS)
-        throw new Error(`Codex attachment limit exceeded (${MAX_ATTACHMENTS})`);
       if (sessions.has(input.sessionId)) throw new Error("Paseo session is already attached");
       const agentId = input.config.env[AGENT_ID_ENV];
       if (!agentId)

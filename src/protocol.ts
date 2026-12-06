@@ -136,9 +136,7 @@ export function cliVersion(output: string): string | null {
 export function userAgentVersion(userAgent: string): string | null {
   return /^[^\s/]+\/(\S+?)(?=$|\s)/.exec(userAgent.trim())?.[1] ?? null;
 }
-const MAX_LIST_ITEMS = 10_000;
 const PAGE_SIZE = 100;
-const MAX_LIST_PAGES = 200;
 const HISTORY_SCAN_TIMEOUT_MS = 60_000;
 export const pointerSchema = z
   .object({
@@ -209,19 +207,16 @@ export async function readPages<T>(
   const result: T[] = [];
   const cursors = new Set<string>();
   let cursor: string | null = null;
-  for (let page = 0; page < MAX_LIST_PAGES; page++) {
+  while (true) {
     const response = z
       .object({ data: z.array(schema), nextCursor: z.string().nullable() })
       .parse(await rpc.request(method, { ...params, limit: PAGE_SIZE, cursor }));
     result.push(...response.data);
-    if (result.length > MAX_LIST_ITEMS)
-      throw new Error(`${method} item limit exceeded (${MAX_LIST_ITEMS})`);
     if (response.nextCursor === null) return result;
     if (cursors.has(response.nextCursor)) throw new Error(`${method} repeated pagination cursor`);
     cursors.add(response.nextCursor);
     cursor = response.nextCursor;
   }
-  throw new Error(`${method} page limit exceeded (${MAX_LIST_PAGES})`);
 }
 
 export function readHistory(

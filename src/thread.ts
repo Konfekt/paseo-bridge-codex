@@ -61,10 +61,6 @@ import { type RpcClient, type RpcMessage, RpcResponseError } from "./rpc.js";
 import { projectItem } from "./timeline.js";
 
 const SNAPSHOT_DELAY_MS = 75;
-const MAX_PENDING_PERMISSIONS = 128;
-const MAX_DIRTY_TURNS = 128;
-const MAX_FINGERPRINT_BYTES = 64 * 1024 * 1024;
-const MAX_PENDING_SNAPSHOT_BYTES = 8 * 1024 * 1024;
 type Snapshot = { item: ProviderTimelineItem; timestamp?: string };
 type CommandAnswer = { text: string } | { error: string };
 type SideQuestion = { turnId: string; canceled: boolean };
@@ -80,9 +76,7 @@ type PendingPermission = {
 /** One attachment. Native snapshots, not buffered deltas, determine displayed text. */
 export class AttachedThread {
   private readonly fingerprints = new Map<string, string>();
-  private fingerprintBytes = 0;
   private readonly pendingSnapshots = new Map<string, Snapshot>();
-  private pendingSnapshotBytes = 0;
   readonly permissions = new Map<string, PendingPermission>();
   private questions = new Map<string, AsyncQuestion>();
   private hiddenQuestionKeys: ReadonlySet<string> | undefined;
@@ -261,7 +255,6 @@ export class AttachedThread {
     for (const snapshot of this.pendingSnapshots.values())
       this.emit({ type: "timeline.item", sessionId: this.sessionId, ...snapshot });
     this.pendingSnapshots.clear();
-    this.pendingSnapshotBytes = 0;
     for (const pending of this.permissions.values()) this.emitPermission(pending.request);
     for (const pending of this.questions.values()) this.emitPermission(pending.request);
     return true;
@@ -283,8 +276,6 @@ export class AttachedThread {
         );
         return;
       }
-      if (this.permissions.size >= MAX_PENDING_PERMISSIONS && !this.permissions.has(request.id))
-        throw new Error("Codex pending permission limit exceeded");
       this.permissions.set(request.id, {
         id: message.id,
         method: message.method,
@@ -846,9 +837,7 @@ export class AttachedThread {
     this.permissions.clear();
     this.questions.clear();
     this.fingerprints.clear();
-    this.fingerprintBytes = 0;
     this.pendingSnapshots.clear();
-    this.pendingSnapshotBytes = 0;
     // Unsubscribing is best-effort: the local attachment is released even if Codex is unreachable.
     if (rpc)
       await rpc.request("thread/unsubscribe", { threadId: this.threadId }).catch((error) => {
@@ -858,8 +847,6 @@ export class AttachedThread {
 
   private emitTurn(turn: NativeTurn): void {
     if (this.pendingStartEvents) {
-      if (this.pendingStartEvents.length >= MAX_DIRTY_TURNS)
-        throw new Error("Codex pending turn event limit exceeded");
       this.pendingStartEvents.push(turn);
       return;
     }
@@ -897,8 +884,6 @@ export class AttachedThread {
   }
 
   private markDirty(turnId: string): void {
-    if (this.dirtyTurns.size >= MAX_DIRTY_TURNS && !this.dirtyTurns.has(turnId))
-      throw new Error("Codex pending snapshot limit exceeded");
     this.dirtyTurns.add(turnId);
     this.scheduleRefresh();
   }
@@ -1051,9 +1036,6 @@ export class AttachedThread {
     pending = new Map(
       [...pending].filter(([id]) => !this.hiddenQuestionKeys?.has(hiddenQuestionLabel(id))),
     );
-    // Hydration precedes the manager registration needed to read saved preferences.
-    if (this.hiddenQuestionKeys && pending.size + this.permissions.size > MAX_PENDING_PERMISSIONS)
-      throw new Error("Codex pending permission limit exceeded");
     // Even an unchanged result supersedes older in-flight history reads.
     this.questionRevision++;
     if (this.activated && !this.hydrating) {
@@ -1104,28 +1086,14 @@ export class AttachedThread {
     const fingerprint = createHash("sha256").update(encoded).digest("hex");
     const previous = this.fingerprints.get(projected.id);
     if (fingerprint === previous) return undefined;
-    const fingerprintBytes =
-      this.fingerprintBytes +
-      (previous === undefined ? Buffer.byteLength(projected.id) + fingerprint.length : 0);
-    if (fingerprintBytes > MAX_FINGERPRINT_BYTES)
-      throw new Error("Codex snapshot fingerprint metadata exceeded 64 MiB");
     if (publishImmediately) {
       this.emit({ type: "timeline.item", sessionId: this.sessionId, ...snapshot });
     } else {
       // Only the manager-registration gap needs payload retention, not session history.
-      const queued = this.pendingSnapshots.get(projected.id);
-      const size =
-        this.pendingSnapshotBytes -
-        (queued ? Buffer.byteLength(JSON.stringify(queued)) : 0) +
-        Buffer.byteLength(encoded);
-      if (size > MAX_PENDING_SNAPSHOT_BYTES)
-        throw new Error("Codex activation update buffer exceeded 8 MiB; attachment stopped");
       this.pendingSnapshots.set(projected.id, snapshot);
-      this.pendingSnapshotBytes = size;
     }
     // A failed publication must remain eligible for authoritative recovery.
     this.fingerprints.set(projected.id, fingerprint);
-    this.fingerprintBytes = fingerprintBytes;
     return snapshot;
   }
 }

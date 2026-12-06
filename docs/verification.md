@@ -69,7 +69,7 @@ The real-Codex test runs a test-owned daemon in a disposable home against a loop
 - **Recovery:** a snapshot failure closes the proxy and rehydrates every attachment without repeating mutations. A per-thread failure stays isolated.
 - **Admission:** steering and answers check the host's admitted turn and the native active turn before sending anything.
 - **Deduplication:** exact fingerprints, not an evicting cache, prevent duplicate timeline records, because Paseo drops identity for some imported item types.
-- **Bounded resources:** history streams in pages, and every scan, queue and metadata set has an explicit limit that reports an error instead of truncating.
+- **Bounded resources:** history streams in pages, scans have a deadline, and the RPC layer limits frame size, pending requests and response time.
 
 ## Not covered
 

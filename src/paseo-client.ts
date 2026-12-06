@@ -14,7 +14,6 @@ import { warnTentativePaseo } from "./protocol.js";
 import { importIntoSessionWorkspace } from "./session-workspace.js";
 
 const DIRECTORY_PAGE_SIZE = 200;
-const MAX_DIRECTORY_PAGES = 100;
 const MAX_DISCOVERED_SESSIONS = 200;
 const CONNECTION_TIMEOUT_MS = 10_000;
 
@@ -86,7 +85,7 @@ export async function connectPaseoHost(
         async agents() {
           const agents: AttachedAgent[] = [];
           let cursor: string | undefined;
-          for (let pageIndex = 0; pageIndex < MAX_DIRECTORY_PAGES; pageIndex++) {
+          while (true) {
             const response = await client.fetchAgents({
               filter: { includeArchived: true, includeBackground: true },
               page: { limit: DIRECTORY_PAGE_SIZE, ...(cursor ? { cursor } : {}) },
@@ -98,7 +97,6 @@ export async function connectPaseoHost(
               throw new Error("Paseo directory pagination did not advance");
             cursor = nextCursor;
           }
-          throw new Error("Paseo directory page limit reached");
         },
         importSession: (session) =>
           importIntoSessionWorkspace(
