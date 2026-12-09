@@ -16,9 +16,15 @@ const DIRECTORY_PAGE_SIZE = 200;
 const MAX_DISCOVERED_SESSIONS = 200;
 const CONNECTION_TIMEOUT_MS = 10_000;
 
+/**
+ * Connect to the local Paseo host. Paseo keeps a disconnected client's session for a reconnect
+ * grace period, so a caller that reconnects repeatedly passes one stable `clientId`: the host then
+ * resumes that session instead of retaining another one per connection.
+ */
 export async function connectPaseoHost(
   home?: string,
   signal?: AbortSignal,
+  clientId: string = randomUUID(),
 ): Promise<{
   client: ReturnType<typeof createHostClient>;
   discovery: DiscoveryClient;
@@ -33,7 +39,7 @@ export async function connectPaseoHost(
   const { listen } = instance;
   if (!listen) throw new Error(`Paseo is not ready for ${paseoHome}`);
   const client = createHostClient(listen, {
-    clientId: randomUUID(),
+    clientId,
     clientType: "cli",
     localCredential: () => readLocalCredentialForTarget(paseoHome, listen) ?? undefined,
     connectTimeoutMs: CONNECTION_TIMEOUT_MS,
