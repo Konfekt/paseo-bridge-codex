@@ -1,8 +1,10 @@
+import { randomUUID } from "node:crypto";
 import type { PaseoApi } from "@getpaseo/client";
 import { defineRpc } from "@getpaseo/plugin";
 import type { PluginServerContext } from "@getpaseo/plugin/server";
 import { z } from "zod";
 import { watchDiscovery } from "./discovery.js";
+import { PLUGIN_ID } from "./ids.js";
 import { connectPaseoHost } from "./paseo-client.js";
 import { AGENT_ID_ENV, createBridgeProvider, PROVIDER_ID } from "./provider.js";
 import { hiddenQuestionLabel, readHiddenQuestionLabels } from "./questions.js";
@@ -59,9 +61,11 @@ export function registerBridge(server: PluginServerContext): () => Promise<void>
     return { activated: await bridge.activate(agentId) };
   });
   const controller = new AbortController();
+  // Each pass reconnects; one identity lets Paseo resume the session it is still holding.
+  const discoveryClientId = `${PLUGIN_ID}-discovery-${randomUUID()}`;
   // Registration must return before Paseo publishes this provider and accepts connections.
   const discovery = watchDiscovery(
-    () => connectPaseoHost(paseoHome, controller.signal),
+    () => connectPaseoHost(paseoHome, controller.signal, discoveryClientId),
     controller.signal,
     (error) => {
       console.error("Codex discovery failed; retrying:", error);

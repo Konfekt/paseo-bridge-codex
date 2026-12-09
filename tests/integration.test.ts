@@ -340,6 +340,16 @@ test("plugin lifecycle discovers, restores and steers terminal threads without a
       .toBe(1);
     const agentId = (await client.fetchAgents()).entries[0]?.agent.id;
     if (!agentId) throw new Error("No terminal thread automatically imported");
+    // Paseo holds a disconnected client's session for a reconnect grace period. Discovery
+    // reconnects every pass, so it must resume one session rather than leave one per pass.
+    const passes = () =>
+      requests.filter((request) => request.method === "thread/loaded/list").length;
+    const firstPass = passes();
+    await expect.poll(passes, { timeout: 15_000 }).toBeGreaterThanOrEqual(firstPass + 3);
+    const retained = (await client.listConnectedClients({ includeInternal: true })).sessions.filter(
+      (session) => session.socketCount === 0,
+    );
+    expect(retained.length).toBeLessThanOrEqual(1);
     // Paseo places imported threads in their folder's workspace.
     const workspaceOf = async (id: string) =>
       (await connectedClient.fetchAgents()).entries.find((entry) => entry.agent.id === id)?.agent
