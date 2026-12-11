@@ -462,3 +462,61 @@ test("released Codex continues a thread created in Paseo from the terminal, and 
     await real.close();
   }
 }, 60_000);
+
+test("released Codex offers a terminal thread started after the bridge connected to a fresh daemon", async () => {
+  const real = await startRealCodex();
+  try {
+    const version = await releaseOf(real);
+    const bridge = createBridgeProvider(
+      async () => null,
+      { read: async () => new Set<string>(), hide: async () => undefined },
+      () =>
+        connectRpc({
+          command: real.codex,
+          args: ["app-server", "proxy", "--sock", real.socket],
+          env: real.env,
+        }),
+    );
+    const connection = await bridge.registration.connect({
+      versions: [1],
+      capabilities: [...CAPABILITIES],
+      launch: { command: real.codex, args: [], env: real.env },
+    });
+    const events: ProviderEvent[] = [];
+    connection.onEvent((event) => events.push(event));
+    try {
+      // Discovery lists sessions before any terminal has connected to the daemon.
+      await connection.send({ type: "sessions", requestId: "before" });
+      const { client: terminal } = await real.connect("codex-tui", version);
+      const started = (await terminal.request("thread/start", {
+        cwd: real.temp,
+        sandbox: "read-only",
+        approvalPolicy: "never",
+        ephemeral: false,
+      })) as { thread: { id: string } };
+      const completed = new Promise<void>((resolve) => {
+        terminal.onMessage((message) => {
+          if (message.method === "turn/completed") resolve();
+        });
+      });
+      await terminal.request("turn/start", {
+        threadId: started.thread.id,
+        input: [{ type: "text", text: "Contract request", text_elements: [] }],
+      });
+      await completed;
+      await connection.send({ type: "sessions", requestId: "after" });
+      const listed = events.find(
+        (event) => event.type === "sessions" && event.requestId === "after",
+      );
+      if (listed?.type !== "sessions") throw new Error(`No listing: ${JSON.stringify(events)}`);
+      expect(listed.sessions.map((session) => session.persistence?.data)).toContainEqual(
+        expect.objectContaining({ threadId: started.thread.id }),
+      );
+      await terminal.close();
+    } finally {
+      await connection.close();
+    }
+  } finally {
+    await real.close();
+  }
+}, 30_000);
