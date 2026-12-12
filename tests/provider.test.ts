@@ -612,6 +612,82 @@ describe("shared-thread provider", () => {
     }
   });
 
+  it("answers an async question when an unrelated refresh finishes during admission", async () => {
+    const daemon = new NativeDaemon();
+    const question = {
+      id: "async-question",
+      type: "agentMessage",
+      delivery: "async",
+      text: "Choose",
+      questions: [{ title: "Choose", options: ["One", "Two"] }],
+    };
+    const items: unknown[] = [question];
+    const original = daemon.request.bind(daemon);
+    let holdNextRead = false;
+    let releaseRead: (() => void) | undefined;
+    daemon.request = async (method, params) => {
+      if (method !== "thread/items/list") return original(method, params);
+      daemon.calls.push({ method, params });
+      const result = {
+        data: items.map((item) => ({
+          turnId: "native-turn",
+          item,
+          startedAtMs: 1234,
+          completedAtMs: null,
+        })),
+        nextCursor: null,
+      };
+      if (!holdNextRead || (params as { turnId?: string }).turnId) return result;
+      holdNextRead = false;
+      return new Promise((resolve) => {
+        releaseRead = () => resolve(result);
+      });
+    };
+    const bridge = createBridgeProvider(
+      async () => "native-turn",
+      visibleQuestions,
+      async () => daemon,
+    );
+    const connection = await bridge.registration.connect({
+      versions: [1],
+      capabilities: [...CAPABILITIES],
+      launch,
+    });
+    try {
+      await connection.send(open);
+      await bridge.activate("agent-1");
+      holdNextRead = true;
+      const answered = connection.send({
+        type: "session.permission",
+        sessionId: open.sessionId,
+        permissionId: "async-question",
+        response: { behavior: "allow", updatedInput: { answers: { "Question 1": "One" } } },
+      });
+      await vi.waitFor(() => expect(releaseRead).toBeDefined());
+      const readsBeforeRefresh = daemon.calls.length;
+      // An unrelated message makes the refresh re-read the same pending question.
+      items.push({ id: "terminal-note", type: "userMessage", content: [] });
+      daemon.emit("item/completed", { threadId, turnId: "native-turn", itemId: "terminal-note" });
+      await vi.waitFor(() =>
+        expect(
+          daemon.calls
+            .slice(readsBeforeRefresh)
+            .filter(
+              (call) =>
+                call.method === "thread/items/list" && !(call.params as { turnId?: string }).turnId,
+            ),
+        ).toHaveLength(1),
+      );
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      releaseRead?.();
+      await answered;
+      expect(daemon.calls.filter((call) => call.method === "turn/steer")).toHaveLength(1);
+    } finally {
+      releaseRead?.();
+      await connection.close();
+    }
+  });
+
   it("retains unanswered fields and rejects a stale answer after another native client replies without a notification", async () => {
     const daemon = new NativeDaemon();
     const question = {
