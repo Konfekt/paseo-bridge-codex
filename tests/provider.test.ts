@@ -2096,17 +2096,18 @@ describe("shared-thread provider", () => {
       "codex_cli_rs/0.172.0 (Linux)",
       "codex_cli_rs/0.173.0 (Linux)",
       "codex_cli_rs/0.174.0 (Linux)",
-      "codex_cli_rs/0.175.0 (Linux)",
-      "codex_cli_rs/0.175.0-alpha.1 (Linux)",
+      "codex_cli_rs/0.177.3 (Linux)",
+      "codex_cli_rs/0.178.0 (Linux)",
+      "codex_cli_rs/0.178.0-alpha.1 (Linux)",
     ]) {
       const result = (await listWith(userAgent)).find((event) => event.type === "sessions");
       expect(result?.sessions.map((session) => session.persistence)).toEqual([open.persistence]);
     }
     expect(warn).toHaveBeenCalledWith(
-      expect.stringContaining("Shared Codex daemon 0.175.0 is newer than the tested range"),
+      expect.stringContaining("Shared Codex daemon 0.178.0 is newer than the tested range"),
     );
     expect(warn).toHaveBeenCalledWith(
-      expect.stringContaining("Shared Codex daemon 0.175.0-alpha.1 is a pre-release"),
+      expect.stringContaining("Shared Codex daemon 0.178.0-alpha.1 is a pre-release"),
     );
     expect(warn).not.toHaveBeenCalledWith(expect.stringContaining("0.169.0"));
     expect(warn).not.toHaveBeenCalledWith(expect.stringContaining("0.170.0"));
@@ -2114,6 +2115,7 @@ describe("shared-thread provider", () => {
     expect(warn).not.toHaveBeenCalledWith(expect.stringContaining("0.172.0"));
     expect(warn).not.toHaveBeenCalledWith(expect.stringContaining("0.173.0 "));
     expect(warn).not.toHaveBeenCalledWith(expect.stringContaining("0.174.0 "));
+    expect(warn).not.toHaveBeenCalledWith(expect.stringContaining("0.177.3 "));
     for (const userAgent of [
       "codex_cli_rs/0.163.0 (Linux)",
       "codex_cli_rs/0.164.0-alpha.11.1 (Linux)",
@@ -2136,14 +2138,14 @@ describe("shared-thread provider", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     try {
       expect(await statusFor("0.170.0")).toEqual({ available: true });
-      const tentative = await statusFor("0.175.0");
+      const tentative = await statusFor("0.178.0");
       expect(tentative).toMatchObject({ available: true });
-      expect(tentative?.diagnostic).toContain("Codex CLI 0.175.0 is newer than the tested");
+      expect(tentative?.diagnostic).toContain("Codex CLI 0.178.0 is newer than the tested");
       expect(warn).toHaveBeenCalledTimes(1);
       const noisy = join(directory, "codex-noisy");
       await writeFile(
         noisy,
-        '#!/bin/sh\necho "Update available: 0.175.0"\necho "codex-cli 0.169.2"\n',
+        '#!/bin/sh\necho "Update available: 0.178.0"\necho "codex-cli 0.169.2"\n',
       );
       await chmod(noisy, 0o755);
       const bridge = createBridgeProvider(async () => null, visibleQuestions);
