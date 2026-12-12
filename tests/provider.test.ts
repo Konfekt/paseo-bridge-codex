@@ -612,6 +612,82 @@ describe("shared-thread provider", () => {
     }
   });
 
+  it("answers an async question when an unrelated refresh finishes during admission", async () => {
+    const daemon = new NativeDaemon();
+    const question = {
+      id: "async-question",
+      type: "agentMessage",
+      delivery: "async",
+      text: "Choose",
+      questions: [{ title: "Choose", options: ["One", "Two"] }],
+    };
+    const items: unknown[] = [question];
+    const original = daemon.request.bind(daemon);
+    let holdNextRead = false;
+    let releaseRead: (() => void) | undefined;
+    daemon.request = async (method, params) => {
+      if (method !== "thread/items/list") return original(method, params);
+      daemon.calls.push({ method, params });
+      const result = {
+        data: items.map((item) => ({
+          turnId: "native-turn",
+          item,
+          startedAtMs: 1234,
+          completedAtMs: null,
+        })),
+        nextCursor: null,
+      };
+      if (!holdNextRead || (params as { turnId?: string }).turnId) return result;
+      holdNextRead = false;
+      return new Promise((resolve) => {
+        releaseRead = () => resolve(result);
+      });
+    };
+    const bridge = createBridgeProvider(
+      async () => "native-turn",
+      visibleQuestions,
+      async () => daemon,
+    );
+    const connection = await bridge.registration.connect({
+      versions: [1],
+      capabilities: [...CAPABILITIES],
+      launch,
+    });
+    try {
+      await connection.send(open);
+      await bridge.activate("agent-1");
+      holdNextRead = true;
+      const answered = connection.send({
+        type: "session.permission",
+        sessionId: open.sessionId,
+        permissionId: "async-question",
+        response: { behavior: "allow", updatedInput: { answers: { "Question 1": "One" } } },
+      });
+      await vi.waitFor(() => expect(releaseRead).toBeDefined());
+      const readsBeforeRefresh = daemon.calls.length;
+      // An unrelated message makes the refresh re-read the same pending question.
+      items.push({ id: "terminal-note", type: "userMessage", content: [] });
+      daemon.emit("item/completed", { threadId, turnId: "native-turn", itemId: "terminal-note" });
+      await vi.waitFor(() =>
+        expect(
+          daemon.calls
+            .slice(readsBeforeRefresh)
+            .filter(
+              (call) =>
+                call.method === "thread/items/list" && !(call.params as { turnId?: string }).turnId,
+            ),
+        ).toHaveLength(1),
+      );
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      releaseRead?.();
+      await answered;
+      expect(daemon.calls.filter((call) => call.method === "turn/steer")).toHaveLength(1);
+    } finally {
+      releaseRead?.();
+      await connection.close();
+    }
+  });
+
   it("retains unanswered fields and rejects a stale answer after another native client replies without a notification", async () => {
     const daemon = new NativeDaemon();
     const question = {
@@ -2020,17 +2096,18 @@ describe("shared-thread provider", () => {
       "codex_cli_rs/0.172.0 (Linux)",
       "codex_cli_rs/0.173.0 (Linux)",
       "codex_cli_rs/0.174.0 (Linux)",
-      "codex_cli_rs/0.175.0 (Linux)",
-      "codex_cli_rs/0.175.0-alpha.1 (Linux)",
+      "codex_cli_rs/0.177.3 (Linux)",
+      "codex_cli_rs/0.178.0 (Linux)",
+      "codex_cli_rs/0.178.0-alpha.1 (Linux)",
     ]) {
       const result = (await listWith(userAgent)).find((event) => event.type === "sessions");
       expect(result?.sessions.map((session) => session.persistence)).toEqual([open.persistence]);
     }
     expect(warn).toHaveBeenCalledWith(
-      expect.stringContaining("Shared Codex daemon 0.175.0 is newer than the tested range"),
+      expect.stringContaining("Shared Codex daemon 0.178.0 is newer than the tested range"),
     );
     expect(warn).toHaveBeenCalledWith(
-      expect.stringContaining("Shared Codex daemon 0.175.0-alpha.1 is a pre-release"),
+      expect.stringContaining("Shared Codex daemon 0.178.0-alpha.1 is a pre-release"),
     );
     expect(warn).not.toHaveBeenCalledWith(expect.stringContaining("0.169.0"));
     expect(warn).not.toHaveBeenCalledWith(expect.stringContaining("0.170.0"));
@@ -2038,6 +2115,7 @@ describe("shared-thread provider", () => {
     expect(warn).not.toHaveBeenCalledWith(expect.stringContaining("0.172.0"));
     expect(warn).not.toHaveBeenCalledWith(expect.stringContaining("0.173.0 "));
     expect(warn).not.toHaveBeenCalledWith(expect.stringContaining("0.174.0 "));
+    expect(warn).not.toHaveBeenCalledWith(expect.stringContaining("0.177.3 "));
     for (const userAgent of [
       "codex_cli_rs/0.163.0 (Linux)",
       "codex_cli_rs/0.164.0-alpha.11.1 (Linux)",
@@ -2060,14 +2138,14 @@ describe("shared-thread provider", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     try {
       expect(await statusFor("0.170.0")).toEqual({ available: true });
-      const tentative = await statusFor("0.175.0");
+      const tentative = await statusFor("0.178.0");
       expect(tentative).toMatchObject({ available: true });
-      expect(tentative?.diagnostic).toContain("Codex CLI 0.175.0 is newer than the tested");
+      expect(tentative?.diagnostic).toContain("Codex CLI 0.178.0 is newer than the tested");
       expect(warn).toHaveBeenCalledTimes(1);
       const noisy = join(directory, "codex-noisy");
       await writeFile(
         noisy,
-        '#!/bin/sh\necho "Update available: 0.175.0"\necho "codex-cli 0.169.2"\n',
+        '#!/bin/sh\necho "Update available: 0.178.0"\necho "codex-cli 0.169.2"\n',
       );
       await chmod(noisy, 0o755);
       const bridge = createBridgeProvider(async () => null, visibleQuestions);

@@ -3,9 +3,10 @@ allowBuilds:
   msgpackr-extract: true
   node-pty: true
 minimumReleaseAgeExclude:
-  - "@getpaseo/client@0.19.1"
-  - "@getpaseo/highlight@0.19.1"
-  - "@getpaseo/plugin@0.19.1"
-  - "@getpaseo/protocol@0.19.1"
-  - "@getpaseo/relay@0.19.1"
-  - "@getpaseo/server@0.19.1"
+  - "@getpaseo/client@0.21.1"
+  - "@getpaseo/highlight@0.21.1"
+  - "@getpaseo/plugin@0.21.1"
+  - "@getpaseo/protocol@0.21.1"
+  - "@getpaseo/relay@0.21.1"
+  - "@getpaseo/server@0.21.1"
+  - "@openai/codex@0.177.3-darwin-arm64 || 0.177.3-darwin-x64 || 0.177.3-linux-arm64 || 0.177.3-linux-x64 || 0.177.3-win32-arm64 || 0.177.3-win32-x64 || 0.177.3"

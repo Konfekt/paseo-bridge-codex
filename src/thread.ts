@@ -363,11 +363,15 @@ export class AttachedThread {
           const questions = await this.readQuestions(rpc);
           if (this.activeTurn?.id !== turnId)
             throw new Error("The native turn changed; the question answer was not sent");
-          if (this.questionRevision !== questionRevision)
+          if (this.questionRevision === questionRevision) this.synchronizeQuestions(questions);
+          else if (
+            // A refresh finished meanwhile; only a change to this question voids the answer.
+            JSON.stringify(questions.get(input.permissionId)) !==
+            JSON.stringify(this.questions.get(input.permissionId))
+          )
             throw new Error(
               "Codex questions changed during admission; retry with the current question",
             );
-          this.synchronizeQuestions(questions);
           const question = this.questions.get(input.permissionId);
           if (!question) throw new Error("Question already answered in Codex");
           const text = asyncQuestionReply(question, input.response);
