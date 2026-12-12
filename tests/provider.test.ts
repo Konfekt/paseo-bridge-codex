@@ -1,4 +1,4 @@
-import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type {
@@ -1924,6 +1924,52 @@ describe("shared-thread provider", () => {
       expect(daemon.calls.some((call) => call.method === "thread/resume")).toBe(false);
     } finally {
       await connection.close();
+    }
+  });
+
+  it("lists a terminal thread for its folder when Paseo names that folder through a symlink", async () => {
+    const root = await mkdtemp(join(tmpdir(), "pbc-cwd-"));
+    try {
+      const folder = join(root, "repo");
+      await mkdir(folder);
+      await symlink(folder, join(root, "link"));
+      const daemon = new NativeDaemon();
+      const original = daemon.request.bind(daemon);
+      const terminal = { ...nativeThread, cwd: folder };
+      daemon.request = async (method, params) => {
+        if (method === "thread/list") return { data: [terminal], nextCursor: null };
+        if (method === "thread/read") return { thread: terminal };
+        return original(method, params);
+      };
+      const bridge = createBridgeProvider(
+        async () => null,
+        visibleQuestions,
+        async () => daemon,
+      );
+      const connection = await bridge.registration.connect({
+        versions: [1],
+        capabilities: [...CAPABILITIES],
+        launch,
+      });
+      const events: ProviderEvent[] = [];
+      connection.onEvent((event) => events.push(event));
+      try {
+        for (const [requestId, cwd] of [
+          ["link", join(root, "link")],
+          ["slash", `${folder}/`],
+          ["other", root],
+        ] as const)
+          await connection.send({ type: "sessions", requestId, cwd });
+        const listed = (requestId: string) =>
+          events.find((event) => event.type === "sessions" && event.requestId === requestId);
+        expect(listed("link")).toMatchObject({ sessions: [{ cwd: folder }] });
+        expect(listed("slash")).toMatchObject({ sessions: [{ cwd: folder }] });
+        expect(listed("other")).toMatchObject({ sessions: [] });
+      } finally {
+        await connection.close();
+      }
+    } finally {
+      await rm(root, { recursive: true, force: true });
     }
   });
 

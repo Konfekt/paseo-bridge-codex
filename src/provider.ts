@@ -1,5 +1,5 @@
-import { access } from "node:fs/promises";
-import { join } from "node:path";
+import { access, realpath } from "node:fs/promises";
+import { join, resolve } from "node:path";
 import { execCommand } from "@getpaseo/plugin/server";
 import {
   negotiateProviderCapabilities,
@@ -313,6 +313,8 @@ function connection(
         },
         threadSchema,
       );
+      // Paseo lists a folder's sessions by resolved path, as Codex records a terminal's cwd.
+      const cwd = input.cwd === undefined ? undefined : await canonicalPath(input.cwd);
       const found = [];
       const candidates = stored.filter((saved) => ids.has(saved.id));
       for (const saved of candidates) {
@@ -346,7 +348,7 @@ function connection(
           thread.canAcceptDirectInput !== true
         )
           continue;
-        if (input.cwd && input.cwd !== thread.cwd) continue;
+        if (cwd !== undefined && cwd !== (await canonicalPath(thread.cwd))) continue;
         // Unnamed threads carry an empty name or preview; fall back to the ID instead of a blank title.
         const title = thread.name || thread.preview || thread.id;
         if (
@@ -494,5 +496,14 @@ async function exists(path: string): Promise<boolean> {
     return true;
   } catch {
     return false;
+  }
+}
+
+/** A path with symlinks resolved, or only normalized when it cannot be resolved. */
+async function canonicalPath(path: string): Promise<string> {
+  try {
+    return await realpath(path);
+  } catch {
+    return resolve(path);
   }
 }
