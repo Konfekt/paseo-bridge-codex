@@ -45,6 +45,8 @@ export const CAPABILITIES = [
   "permission",
 ] as const;
 
+/** The name the bridge gives Codex; the shared daemon may stamp it on terminal threads. */
+const CLIENT_NAME = "paseo_bridge_codex";
 const RECONNECT_DELAY_MS = 2_000;
 const MAX_RECONNECT_DELAY_MS = 30_000;
 const ACTIVATION_ATTEMPTS = 10;
@@ -255,7 +257,7 @@ function connection(
       try {
         const response = z.object({ userAgent: z.string() }).parse(
           await client.request("initialize", {
-            clientInfo: { name: "paseo_bridge_codex", version: "0.1.0" },
+            clientInfo: { name: CLIENT_NAME, version: "0.1.0" },
             capabilities: { experimentalApi: true },
           }),
         );
@@ -331,9 +333,12 @@ function connection(
           continue;
         }
         const { thread } = z.object({ thread: threadSchema }).parse(snapshot);
+        // The shared daemon stamps a new thread with the name of its first connected client.
+        // When the bridge connected first, a terminal thread carries the bridge's name.
         const terminal =
           thread.source === "cli" ||
-          (thread.source === "vscode" && thread.originator === "codex-tui");
+          (thread.source === "vscode" &&
+            (thread.originator === "codex-tui" || thread.originator === CLIENT_NAME));
         if (
           !terminal ||
           thread.parentThreadId !== null ||
