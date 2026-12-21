@@ -30,11 +30,13 @@ describe("Codex version gate", () => {
       "0.175.0",
       "0.176.1",
       "0.177.3",
+      "0.178.0",
+      "0.179.0",
     ])
       expect(codexSupport(version)).toBe("verified");
     for (const version of [
-      "0.178.0",
-      "0.178.0-alpha.2",
+      "0.180.0",
+      "0.180.0-alpha.2",
       "0.177.0-alpha.1",
       "0.174.0-alpha.1",
       "0.173.0-alpha.1",
@@ -54,11 +56,11 @@ describe("Codex version gate", () => {
   it("warns once per component and tentative version", () => {
     const warn = vi.fn();
     expect(warnTentativeCodex("Codex CLI", "0.177.3", warn)).toBeUndefined();
-    const message = warnTentativeCodex("Codex CLI", "0.178.0", warn);
-    expect(message).toContain("Codex CLI 0.178.0 is newer than the tested range");
-    expect(message).toContain("0.164.0 to 0.177.x");
-    warnTentativeCodex("Codex CLI", "0.178.0", warn);
-    warnTentativeCodex("Shared Codex daemon", "0.178.0", warn);
+    const message = warnTentativeCodex("Codex CLI", "0.180.0", warn);
+    expect(message).toContain("Codex CLI 0.180.0 is newer than the tested range");
+    expect(message).toContain("0.164.0 to 0.179.x");
+    warnTentativeCodex("Codex CLI", "0.180.0", warn);
+    warnTentativeCodex("Shared Codex daemon", "0.180.0", warn);
     expect(warn).toHaveBeenCalledTimes(2);
   });
 
@@ -106,16 +108,18 @@ describe("Paseo host version warning", () => {
       "0.20.3",
       "0.21.1",
       "0.21.9",
+      "0.22.2",
+      "0.22.9",
       null,
       undefined,
       "",
     ])
       expect(warnTentativePaseo(version, warn)).toBeUndefined();
-    expect(warnTentativePaseo("0.22.0", warn)).toContain(
-      "Paseo host 0.22.0 is newer than the tested range (0.14.0 to 0.21.x)",
+    expect(warnTentativePaseo("0.23.0", warn)).toContain(
+      "Paseo host 0.23.0 is newer than the tested range (0.14.0 to 0.22.x)",
     );
-    expect(warnTentativePaseo("0.22.0-beta.1", warn)).toContain("is a pre-release");
-    warnTentativePaseo("0.22.0", warn);
+    expect(warnTentativePaseo("0.23.0-beta.1", warn)).toContain("is a pre-release");
+    warnTentativePaseo("0.23.0", warn);
     expect(warn).toHaveBeenCalledTimes(2);
   });
 });

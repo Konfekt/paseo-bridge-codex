@@ -281,7 +281,6 @@ test("plugin lifecycle discovers, restores and steers terminal threads without a
       hostnames: true,
       mcpEnabled: false,
       browserToolsEnabled: false,
-      staticDir: root,
       mcpDebug: false,
       agentClients: {},
       agentStoragePath: join(paseoHome, "agents"),
