@@ -57,6 +57,14 @@ describe("Codex slash commands", () => {
     expect(routeText("hello")).toBeUndefined();
   });
 
+  it("rejects /persistent instead of sending it to the model", () => {
+    expect(routeText("/persistent")).toEqual({
+      kind: "reject",
+      message:
+        "/persistent is a Codex terminal command and is not available from Paseo. Use it in the Codex terminal.",
+    });
+  });
+
   it("keeps announced and rejected names apart and gives every rejection a hint", () => {
     const announced = BRIDGE_COMMANDS.map((command) => command.name);
     expect(new Set(announced).size).toBe(announced.length);

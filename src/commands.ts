@@ -55,6 +55,7 @@ const NEW_AGENT =
 export const TERMINAL_ONLY_COMMANDS: Readonly<Record<string, string>> = {
   init: IN_TERMINAL,
   goal: IN_TERMINAL,
+  persistent: IN_TERMINAL,
   usage: IN_TERMINAL,
   permissions: IN_TERMINAL,
   memories: IN_TERMINAL,
