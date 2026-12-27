@@ -3,9 +3,9 @@ allowBuilds:
   msgpackr-extract: true
   node-pty: true
 minimumReleaseAgeExclude:
-  - "@getpaseo/client@0.22.2"
-  - "@getpaseo/highlight@0.22.2"
-  - "@getpaseo/plugin@0.22.2"
-  - "@getpaseo/protocol@0.22.2"
-  - "@getpaseo/relay@0.22.2"
-  - "@getpaseo/server@0.22.2"
+  - "@getpaseo/client@0.22.4"
+  - "@getpaseo/highlight@0.22.4"
+  - "@getpaseo/plugin@0.22.4"
+  - "@getpaseo/protocol@0.22.4"
+  - "@getpaseo/relay@0.22.4"
+  - "@getpaseo/server@0.22.4"
