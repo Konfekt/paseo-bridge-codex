@@ -23,10 +23,10 @@
     "verify": "pnpm lint && pnpm typecheck && pnpm test && pnpm build && pnpm package:smoke"
   },
   "dependencies": {
-    "@getpaseo/client": "0.22.4",
-    "@getpaseo/plugin": "0.22.4",
-    "@getpaseo/protocol": "0.22.4",
-    "@getpaseo/server": "0.22.4",
+    "@getpaseo/client": "0.23.2",
+    "@getpaseo/plugin": "0.23.2",
+    "@getpaseo/protocol": "0.23.2",
+    "@getpaseo/server": "0.23.2",
     "ws": "8.22.0",
     "zod": "4.6.7"
   },

@@ -13,6 +13,54 @@ import type { AttachedAgent, DiscoveryClient } from "./discovery.js";
 import { PLUGIN_ID, PROVIDER_ID } from "./ids.js";
 import { warnTentativePaseo } from "./protocol.js";
 
+const NOT_LOADED = "Codex attachment is not loaded";
+
+function isNotLoaded(error: unknown): boolean {
+  return error instanceof Error && error.message.includes(NOT_LOADED);
+}
+
+const pendingActivations = new Map<string, Promise<void>>();
+
+export async function activateAgent(
+  client: Pick<ReturnType<typeof createHostClient>, "invokePluginRpc" | "refreshAgent">,
+  paseoHome: string,
+  agentId: string,
+  signal?: AbortSignal,
+): Promise<void> {
+  const key = JSON.stringify([paseoHome, agentId]);
+  const previous = pendingActivations.get(key);
+  const run = async () => {
+    signal?.throwIfAborted();
+    const activate = async () => {
+      await client.invokePluginRpc(PLUGIN_ID, "activate", { agentId });
+    };
+    const tryActivate = async () => {
+      try {
+        await activate();
+        return true;
+      } catch (error) {
+        if (!isNotLoaded(error)) throw error;
+        return false;
+      }
+    };
+    if (await tryActivate()) return;
+    // Paseo 0.23 can answer a command listing from cached commands without loading an agent.
+    // Recheck before refreshing: activation rejects archived agents and succeeds for an agent
+    // that another caller or the user loaded meanwhile. Refreshing a loaded agent interrupts it.
+    if (await tryActivate()) return;
+    signal?.throwIfAborted();
+    await client.refreshAgent(agentId);
+    await activate();
+  };
+  const current = previous ? previous.catch(() => undefined).then(run) : run();
+  pendingActivations.set(key, current);
+  try {
+    await current;
+  } finally {
+    if (pendingActivations.get(key) === current) pendingActivations.delete(key);
+  }
+}
+
 const DIRECTORY_PAGE_SIZE = 200;
 const MAX_DISCOVERED_SESSIONS = 200;
 const CONNECTION_TIMEOUT_MS = 10_000;
@@ -140,13 +188,13 @@ export async function connectPaseoHost(
             labels: { "bridge.owner": PLUGIN_ID },
           }),
         async load(agentId) {
-          // Listing commands starts a stored agent's session on every supported host; since
-          // Paseo 0.19 a timeline read is served from host-stored history without loading it.
+          // Before Paseo 0.23, listing commands starts a stored agent's session; since 0.23 it
+          // may return cached commands, and activation then restores the missing attachment.
           const { error } = await client.listCommands(agentId);
           if (error) throw new Error(error);
         },
-        async activate(agentId) {
-          await client.invokePluginRpc(PLUGIN_ID, "activate", { agentId });
+        activate(agentId) {
+          return activateAgent(client, paseoHome, agentId, signal);
         },
       },
     };
