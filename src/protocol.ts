@@ -103,13 +103,13 @@ export function warnTentativeCodex(
 }
 
 /** Oldest Paseo host the manifest admits (`paseo-plugin.json`). */
-export const PASEO_MIN_VERSION = "0.14.0";
+export const PASEO_MIN_VERSION = "0.22.0";
 /** Newest verified Paseo host; patch releases of this minor line count as verified too. */
 export const PASEO_TESTED_VERSION = "0.23.2";
 
 /**
  * Paseo itself enforces the manifest minimum, so only newer or pre-release hosts matter here.
- * An unknown host version (older hosts may omit it) is not warned about.
+ * An unknown host version is not warned about.
  */
 export function warnTentativePaseo(
   version: string | null | undefined,
