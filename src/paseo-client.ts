@@ -1,6 +1,4 @@
 import { randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { createHostClient } from "@getpaseo/client/node";
 // FALLBACK: Paseo's daemon-control export pulls createRequire(import.meta.url)
 // into its CommonJS plugin bundle. Import the pinned owning modules until that export is bundle-safe.
@@ -65,30 +63,11 @@ const DIRECTORY_PAGE_SIZE = 200;
 const MAX_DISCOVERED_SESSIONS = 200;
 const CONNECTION_TIMEOUT_MS = 10_000;
 
-/**
- * Pick how to reach the local Paseo host. Paseo 0.22 and newer admit the owner through a private
- * IPC endpoint; older hosts take the listen address plus the local credential file.
- */
-export function paseoHostTarget(
-  instance: { listen: string | null; ownerEndpoint?: string },
-  paseoHome: string,
-): { connection: string; legacyLocalCredential?: string } | null {
+/** The local Paseo host admits its owner through a private IPC endpoint. */
+export function paseoHostConnection(instance: { ownerEndpoint?: string }): string | null {
   const owner = instance.ownerEndpoint;
-  if (owner) return { connection: owner.startsWith("\\\\.\\pipe\\") ? owner : `unix://${owner}` };
-  if (!instance.listen) return null;
-  const credential = readLegacyLocalCredential(paseoHome);
-  return credential
-    ? { connection: instance.listen, legacyLocalCredential: credential }
-    : { connection: instance.listen };
-}
-
-function readLegacyLocalCredential(paseoHome: string): string | undefined {
-  try {
-    const token = readFileSync(join(paseoHome, "local-credential"), "utf8").trim();
-    return /^[A-Za-z0-9_-]{43}$/.test(token) ? token : undefined;
-  } catch {
-    return undefined;
-  }
+  if (!owner) return null;
+  return owner.startsWith("\\\\.\\pipe\\") ? owner : `unix://${owner}`;
 }
 
 /**
@@ -111,14 +90,11 @@ export async function connectPaseoHost(
   signal?.throwIfAborted();
   if (!instance || !isPidLockOwnerRunning(instance))
     throw new Error(`Paseo is not running for ${paseoHome}`);
-  const target = paseoHostTarget(instance, paseoHome);
-  if (!target) throw new Error(`Paseo is not ready for ${paseoHome}`);
-  const client = createHostClient(target.connection, {
+  const connection = paseoHostConnection(instance);
+  if (!connection) throw new Error(`Paseo is not ready for ${paseoHome}`);
+  const client = createHostClient(connection, {
     clientId,
     clientType: "cli",
-    ...(target.legacyLocalCredential
-      ? { legacyLocalCredential: target.legacyLocalCredential }
-      : {}),
     connectTimeoutMs: CONNECTION_TIMEOUT_MS,
     reconnect: { enabled: false },
   });

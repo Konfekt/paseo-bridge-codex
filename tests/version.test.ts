@@ -99,27 +99,10 @@ describe("Codex version gate", () => {
 describe("Paseo host version warning", () => {
   it("warns once for newer or pre-release hosts and stays quiet otherwise", () => {
     const warn = vi.fn();
-    for (const version of [
-      "0.14.0",
-      "0.15.4",
-      "0.16.2",
-      "0.17.1",
-      "0.18.2",
-      "0.19.1",
-      "0.20.3",
-      "0.21.1",
-      "0.21.9",
-      "0.22.2",
-      "0.22.4",
-      "0.22.9",
-      "0.23.2",
-      null,
-      undefined,
-      "",
-    ])
+    for (const version of ["0.22.0", "0.22.2", "0.22.4", "0.22.9", "0.23.2", null, undefined, ""])
       expect(warnTentativePaseo(version, warn)).toBeUndefined();
     expect(warnTentativePaseo("0.24.0", warn)).toContain(
-      "Paseo host 0.24.0 is newer than the tested range (0.14.0 to 0.23.x)",
+      "Paseo host 0.24.0 is newer than the tested range (0.22.0 to 0.23.x)",
     );
     expect(warnTentativePaseo("0.24.0-beta.1", warn)).toContain("is a pre-release");
     warnTentativePaseo("0.24.0", warn);

@@ -288,6 +288,8 @@ test("plugin lifecycle discovers, restores and steers terminal threads without a
   // The CLI supervisor supplies this identity and listener metadata in production.
   vi.stubEnv("PASEO_HOME", paseoHome);
   const publishListener = async (port: number) => {
+    const ownerEndpoint = daemon.getOwnerEndpoint();
+    if (!ownerEndpoint) throw new Error("No Paseo owner endpoint");
     await writeFile(
       join(paseoHome, "paseo.pid"),
       JSON.stringify({
@@ -296,6 +298,7 @@ test("plugin lifecycle discovers, restores and steers terminal threads without a
         hostname: hostname(),
         uid: process.getuid?.() ?? 0,
         listen: `127.0.0.1:${port}`,
+        ownerEndpoint,
       }),
     );
   };
