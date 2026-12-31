@@ -10,17 +10,6 @@ import { createPaseoDaemon, createRootLogger } from "@getpaseo/server";
 import { expect, test, vi } from "vitest";
 import { WebSocketServer } from "ws";
 
-/** Paseo 0.16 renamed the storage listing to `listAll()`; earlier hosts only have `list()`. */
-function storedAgents(storage: object): Promise<Array<{ id: string }>> {
-  const listing = storage as {
-    listAll?: () => Promise<Array<{ id: string }>>;
-    list?: () => Promise<Array<{ id: string }>>;
-  };
-  const list = listing.listAll ?? listing.list;
-  if (!list) throw new Error("Paseo agent storage has no listing method");
-  return list.call(storage);
-}
-
 test("plugin lifecycle discovers, restores and steers terminal threads without a separate worker", async () => {
   const root = await mkdtemp(join(tmpdir(), "pbc-host-"));
   const codexHome = join(root, "codex");
@@ -638,9 +627,27 @@ test("plugin lifecycle discovers, restores and steers terminal threads without a
     await delay(2_500);
     expect(requests).toHaveLength(requestCount);
     // Disabled providers are hidden from Paseo's directory, but their records must remain.
-    expect((await storedAgents(daemon.agentStorage)).map((agent) => agent.id).sort()).toEqual(
-      agentIds,
-    );
+    // Paseo 0.23.2 removed the storage listing; look up each known record and count the rest.
+    const storage = daemon.agentStorage as object as {
+      listAll?: () => Promise<Array<{ id: string }>>;
+      list?: () => Promise<Array<{ id: string }>>;
+      get(id: string): Promise<{ id: string } | null>;
+      countAll?: () => Promise<number>;
+    };
+    const listing = storage.listAll ?? storage.list;
+    let storedIds: string[];
+    if (listing) {
+      storedIds = (await listing.call(storage)).map((agent) => agent.id);
+    } else {
+      storedIds = [];
+      for (const id of agentIds) {
+        const record = await storage.get(id);
+        if (record) storedIds.push(record.id);
+      }
+      if (!storage.countAll) throw new Error("Paseo agent storage has no count method");
+      expect(await storage.countAll()).toBe(agentIds.length);
+    }
+    expect(storedIds.sort()).toEqual(agentIds);
     expect(http.listening).toBe(true);
     expect(await client.enablePlugin("paseo-bridge-codex")).toMatchObject({ status: "running" });
     await expect

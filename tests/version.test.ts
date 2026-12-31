@@ -112,16 +112,17 @@ describe("Paseo host version warning", () => {
       "0.22.2",
       "0.22.4",
       "0.22.9",
+      "0.23.2",
       null,
       undefined,
       "",
     ])
       expect(warnTentativePaseo(version, warn)).toBeUndefined();
-    expect(warnTentativePaseo("0.23.0", warn)).toContain(
-      "Paseo host 0.23.0 is newer than the tested range (0.14.0 to 0.22.x)",
+    expect(warnTentativePaseo("0.24.0", warn)).toContain(
+      "Paseo host 0.24.0 is newer than the tested range (0.14.0 to 0.23.x)",
     );
-    expect(warnTentativePaseo("0.23.0-beta.1", warn)).toContain("is a pre-release");
-    warnTentativePaseo("0.23.0", warn);
+    expect(warnTentativePaseo("0.24.0-beta.1", warn)).toContain("is a pre-release");
+    warnTentativePaseo("0.24.0", warn);
     expect(warn).toHaveBeenCalledTimes(2);
   });
 });

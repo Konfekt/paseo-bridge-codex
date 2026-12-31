@@ -208,17 +208,17 @@ importers:
   .:
     dependencies:
       "@getpaseo/client":
-        specifier: 0.22.4
-        version: 0.22.4
+        specifier: 0.23.2
+        version: 0.23.2
       "@getpaseo/plugin":
-        specifier: 0.22.4
-        version: 0.22.4(@getpaseo/client@0.22.4)(@getpaseo/protocol@0.22.4)(react@19.3.1)(typescript@7.0.2)(zod@4.6.7)
+        specifier: 0.23.2
+        version: 0.23.2(@getpaseo/client@0.23.2)(@getpaseo/protocol@0.23.2)(react@19.3.1)(typescript@7.0.2)(zod@4.6.7)
       "@getpaseo/protocol":
-        specifier: 0.22.4
-        version: 0.22.4
+        specifier: 0.23.2
+        version: 0.23.2
       "@getpaseo/server":
-        specifier: 0.22.4
-        version: 0.22.4(@xterm/xterm@6.1.0-beta.337)(effect@4.0.0-rc.112)(react@19.3.1)
+        specifier: 0.23.2
+        version: 0.23.2(effect@4.0.0-rc.112)(react@19.3.1)
       ws:
         specifier: 8.22.0
         version: 8.22.0
@@ -490,30 +490,6 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  "@codemirror/language@6.12.4":
-    resolution:
-      {
-        integrity: sha512-1q4PaT+o6PbgpkJt4Q8Fv5XJxTy4FUZ4MWETtyiDw3J0Pyr9E2vqcKL+k9wcvjNTIsauxvE7OfmWj3FRPHQ76A==,
-      }
-
-  "@codemirror/legacy-modes@6.5.3":
-    resolution:
-      {
-        integrity: sha512-xCsmIzH78MyWkib9jlPaaun57XNkfbMIhagfaZVd0iLTqlpw3jXaIcbZm72MTmmn64eTZpBVNjbyYh+QXnxRsg==,
-      }
-
-  "@codemirror/state@6.7.6":
-    resolution:
-      {
-        integrity: sha512-kAz+AncRtKuIknedxT1bq4XwXv4UowhbkHU1myPrtVb/jZtImWuV5BXzv5vK6i3kYACsdiZiQKFQQ5Mq7elW8w==,
-      }
-
-  "@codemirror/view@6.43.15":
-    resolution:
-      {
-        integrity: sha512-HHsfpqFeHyXLs983pSRe38Xajs0vFWZQ2BuX0m7Ki8w3jZ5iD8cuR3lBz2/5/X53Dhf32SBHKh6rtSTB6tKeGw==,
-      }
-
   "@esbuild/aix-ppc64@0.25.12":
     resolution:
       {
@@ -748,26 +724,26 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  "@getpaseo/client@0.22.4":
+  "@getpaseo/client@0.23.2":
     resolution:
       {
-        integrity: sha512-C/+t2hpz3SI0+ASEIHw/nn5PpVWPrWTJMAwkh9zyRw76A4wMn03OKB86qOA+YAOcfGADnoWR7q5ggkiQmkzOTg==,
+        integrity: sha512-nZyvYqohJUySbu0Of/Q0a2tjXSDKvP/tXTzFSyGHgOdGL6Mky//5lxZLyKagZM//l3en2UtMSbmqVMvRUBfmqA==,
       }
 
-  "@getpaseo/highlight@0.22.4":
+  "@getpaseo/highlight@0.23.2":
     resolution:
       {
-        integrity: sha512-IhmcYPNx3Dp8ggIlSP89fCPeI1SMnFaRcLg5h7R9ZwG3rY8+Hs1UJ+DW4tqt7dmVpZWz2teQcm64JlrEnzxkfw==,
+        integrity: sha512-D7zQYt3aHZQqAq65d8B1daiI6ACpL6ZWAagimLkMr4LGkAkhPvbeBNBd5FGzgpE/TWwhyiKZAFgIS6Kbh2fUbw==,
       }
 
-  "@getpaseo/plugin@0.22.4":
+  "@getpaseo/plugin@0.23.2":
     resolution:
       {
-        integrity: sha512-tMboCCmWhtKOWM0Q++d91FmeiRW88BdXII/kvUFkUBCW5qGwzJx8KhrIoSwgVpw9Oz+gBO/Nu5mPGtHL5u1xgA==,
+        integrity: sha512-CGO5//nBKZ8re75DErRC+vyEWf1oukU52N9iPNHRjl7NnReB86v6dt0mvxoH9dVMmC8CIE0Ns0Qb3dZW3iQ6cg==,
       }
     peerDependencies:
-      "@getpaseo/client": 0.22.4
-      "@getpaseo/protocol": 0.22.4
+      "@getpaseo/client": 0.23.2
+      "@getpaseo/protocol": 0.23.2
       react: ">=19.1.0 <20"
       react-native: ">=0.81.5"
       zod: 4.6.7
@@ -775,22 +751,22 @@ packages:
       react-native:
         optional: true
 
-  "@getpaseo/protocol@0.22.4":
+  "@getpaseo/protocol@0.23.2":
     resolution:
       {
-        integrity: sha512-3anZ2aJHrOfuh7DZXPXF9wUgngKOz2Cjx5ZRKbTavZrfLiDoIDSg2dm62G1tKZxkJlttQC/Ryw70y27iD7w0NA==,
+        integrity: sha512-MP+zVAusojlgtlw8h1yiS7sgfgy7eruwsliRzoWs6yW3kdgvVEbTu7dLZuV3AnwCj0SDhmxqEZXjYFZYpInxPg==,
       }
 
-  "@getpaseo/relay@0.22.4":
+  "@getpaseo/relay@0.23.2":
     resolution:
       {
-        integrity: sha512-4b4+RLlEolulQrsxqMRS+MaecAjZNbB09Ip1B8OeNYBv3PTLUF5rSjgICmFEIRASr2J7mWXwr2hoHdKNSqxCFw==,
+        integrity: sha512-WMeZdTOEehiOINx4nhy2srm5BVcAJIBj5MKzshlTtamxrt4nn1PZhez2Jv9dZpBACKMd9ePwijAZbpLHTAvlXA==,
       }
 
-  "@getpaseo/server@0.22.4":
+  "@getpaseo/server@0.23.2":
     resolution:
       {
-        integrity: sha512-oT6kUY54ew40OmcKVrcBVgINSN1PXlUY0ig9nwwmlRpQLULbOQy3oykXT1/lEBYZ3Jw6t7fLT3pjARHJk0fvTA==,
+        integrity: sha512-wS8XQU/4H+cUZP3ObA0ovUxfPXrEtiUP6KhfGHdvT3LLBr+Ou03QxEuSkPnyuxXJ+125QbQl5Xl/nlDbalYnmg==,
       }
     engines: { node: ">=22.16.0" }
 
@@ -827,108 +803,6 @@ packages:
     resolution:
       {
         integrity: sha512-zzNR+SdQSDJzc8joaeP8QQoCQr8NuYx2dIIytl1QeBEZHJ9uW6hebsrYgbz8hJwUQao3TWCMtmfV8Nu1twOLAw==,
-      }
-
-  "@lezer/common@1.5.1":
-    resolution:
-      {
-        integrity: sha512-6YRVG9vBkaY7p1IVxL4s44n5nUnaNnGM2/AckNgYOnxTG2kWh1vR8BMxPseWPjRNpb5VtXnMpeYAEAADoRV1Iw==,
-      }
-
-  "@lezer/cpp@1.1.5":
-    resolution:
-      {
-        integrity: sha512-DIhSXmYtJKLehrjzDFN+2cPt547ySQ41nA8yqcDf/GxMc+YM736xqltFkvADL2M0VebU5I+3+4ks2Vv+Kyq3Aw==,
-      }
-
-  "@lezer/css@1.3.1":
-    resolution:
-      {
-        integrity: sha512-PYAKeUVBo3HFThruRyp/iK91SwiZJnzXh8QzkQlwijB5y+N5iB28+iLk78o2zmKqqV0uolNhCwFqB8LA7b0Svg==,
-      }
-
-  "@lezer/go@1.0.1":
-    resolution:
-      {
-        integrity: sha512-xToRsYxwsgJNHTgNdStpcvmbVuKxTapV0dM0wey1geMMRc9aggoVyKgzYp41D2/vVOx+Ii4hmE206kvxIXBVXQ==,
-      }
-
-  "@lezer/highlight@1.2.3":
-    resolution:
-      {
-        integrity: sha512-qXdH7UqTvGfdVBINrgKhDsVTJTxactNNxLk7+UMwZhU13lMHaOBlJe9Vqp907ya56Y3+ed2tlqzys7jDkTmW0g==,
-      }
-
-  "@lezer/html@1.3.13":
-    resolution:
-      {
-        integrity: sha512-oI7n6NJml729m7pjm9lvLvmXbdoMoi2f+1pwSDJkl9d68zGr7a9Btz8NdHTGQZtW2DA25ybeuv/SyDb9D5tseg==,
-      }
-
-  "@lezer/java@1.1.3":
-    resolution:
-      {
-        integrity: sha512-yHquUfujwg6Yu4Fd1GNHCvidIvJwi/1Xu2DaKl/pfWIA2c1oXkVvawH3NyXhCaFx4OdlYBVX5wvz2f7Aoa/4Xw==,
-      }
-
-  "@lezer/javascript@1.5.4":
-    resolution:
-      {
-        integrity: sha512-vvYx3MhWqeZtGPwDStM2dwgljd5smolYD2lR2UyFcHfxbBQebqx8yjmFmxtJ/E6nN6u1D9srOiVWm3Rb4tmcUA==,
-      }
-
-  "@lezer/json@1.0.3":
-    resolution:
-      {
-        integrity: sha512-BP9KzdF9Y35PDpv04r0VeSTKDeox5vVr3efE7eBbx3r4s3oNLfunchejZhjArmeieBH+nVOpgIiBJpEAv8ilqQ==,
-      }
-
-  "@lezer/lr@1.4.8":
-    resolution:
-      {
-        integrity: sha512-bPWa0Pgx69ylNlMlPvBPryqeLYQjyJjqPx+Aupm5zydLIF3NE+6MMLT8Yi23Bd9cif9VS00aUebn+6fDIGBcDA==,
-      }
-
-  "@lezer/markdown@1.6.3":
-    resolution:
-      {
-        integrity: sha512-jpGm5Ps+XErS+xA4urw7ogEGkeZOahVQF21Z6oECF0sj+2liwZopd2+I8uH5I/vZsRuuze3OxBREIANLf6KKUw==,
-      }
-
-  "@lezer/php@1.0.5":
-    resolution:
-      {
-        integrity: sha512-W7asp9DhM6q0W6DYNwIkLSKOvxlXRrif+UXBMxzsJUuqmhE7oVU+gS3THO4S/Puh7Xzgm858UNaFi6dxTP8dJA==,
-      }
-
-  "@lezer/python@1.1.18":
-    resolution:
-      {
-        integrity: sha512-31FiUrU7z9+d/ElGQLJFXl+dKOdx0jALlP3KEOsGTex8mvj+SoE1FgItcHWK/axkxCHGUSpqIHt6JAWfWu9Rhg==,
-      }
-
-  "@lezer/rust@1.0.2":
-    resolution:
-      {
-        integrity: sha512-Lz5sIPBdF2FUXcWeCu1//ojFAZqzTQNRga0aYv6dYXqJqPfMdCAI0NzajWUd4Xijj1IKJLtjoXRPMvTKWBcqKg==,
-      }
-
-  "@lezer/xml@1.0.6":
-    resolution:
-      {
-        integrity: sha512-CdDwirL0OEaStFue/66ZmFSeppuL6Dwjlk8qk153mSQwiSH/Dlri4GNymrNWnUmPl2Um7QfV1FO9KFUyX3Twww==,
-      }
-
-  "@lezer/yaml@1.0.4":
-    resolution:
-      {
-        integrity: sha512-2lrrHqxalACEbxIbsjhqGpSW8kWpUKuY6RHgnSAFZa6qK62wvnPxA8hGOwOoDbwHcOFs5M4o27mjGu+P7TvBmw==,
-      }
-
-  "@marijn/find-cluster-break@1.0.4":
-    resolution:
-      {
-        integrity: sha512-Wy0V7+SGUjnF9/TkiM1hKVDPj7jKXduPNboMVtHTA8dySMURWqfg/JZ9E2Sq8JgSJmkl7k7Qe9FLeMSrSraWmQ==,
       }
 
   "@modelcontextprotocol/core@2.4.0":
@@ -1141,6 +1015,12 @@ packages:
     resolution:
       {
         integrity: sha512-SeE8JPwW1xs1tHeNycjUtUBdhorRa8o4jlvjwk49R7/Z291i+4DQa7JJIgOm/TaYQZx+QrPQbVJ/9c8dMIZN8Q==,
+      }
+
+  "@pierre/highlights@0.7.0":
+    resolution:
+      {
+        integrity: sha512-ALiK8nPxIRwgJbQonY4xNxIpakVidT9WYsYZ55JQVlI9jGGdpWB/tvllzseU1TMQTxfmJhOT2UISFz2agL2fEw==,
       }
 
   "@pinojs/redact@0.4.0":
@@ -1557,32 +1437,6 @@ packages:
         integrity: sha512-lwJRExuH417257Q5wv9QYugN9IMJkoxcrKrYxGPQkBzl7wlNpTUxD/5yNX4ESKVUIShKPgkGchYPFMWOOk0wzw==,
       }
 
-  "@xterm/addon-serialize@0.14.0":
-    resolution:
-      {
-        integrity: sha512-uteyTU1EkrQa2Ux6P/uFl2fzmXI46jy5uoQMKEOM0fKTyiW7cSn0WrFenHm5vO5uEXX/GpwW/FgILvv3r0WbkA==,
-      }
-
-  "@xterm/addon-unicode-graphemes@0.5.0-beta.330":
-    resolution:
-      {
-        integrity: sha512-Zoiv/8tmku4LcU7bEL6zer+DNN6p6F8VCkyviSmbDxpA/W9zSnWDiD/ZpwFDQqegwjSptGzBNMhW2Os1sa+lUw==,
-      }
-    peerDependencies:
-      "@xterm/xterm": ^6.1.0-beta.336
-
-  "@xterm/headless@6.1.0-beta.334":
-    resolution:
-      {
-        integrity: sha512-QkwuIeP9dXlk/eOsAbqX8AvtS/W8EhRo6dkl2YYZr+jWAWSfDDMi+zPlegWUflSdsRKMURMvzvvkVZr6GztK4g==,
-      }
-
-  "@xterm/xterm@6.1.0-beta.337":
-    resolution:
-      {
-        integrity: sha512-zstczNBAT/FaaWzCCoLx3DavRcAW0ndK7g/Y0893nPvZwWmjMU8WeuqJYqMRVommGwv1KRoxdlOOt0KukxHadA==,
-      }
-
   accepts@1.3.8:
     resolution:
       {
@@ -1818,12 +1672,6 @@ packages:
         integrity: sha512-tJtZBBHA6vjIAaF6EnIaq6laBBP9aq/Y3ouVJjEfoHbRBcHBAHYcMh/w8LDrk2PvIMMq8gmopa5D4V8RmbrxGw==,
       }
     engines: { node: ">= 0.10" }
-
-  crelt@1.0.7:
-    resolution:
-      {
-        integrity: sha512-aK6BbWfhf4U/wCcLHKPJl/xa6VkVstRaPywWtMKGwuOLc/wZTyQYuoxgvZnNsBvv7Kg3YTBQYYBCggcviQczuA==,
-      }
 
   cross-spawn@7.0.6:
     resolution:
@@ -2332,12 +2180,6 @@ packages:
     resolution:
       {
         integrity: sha512-es94M3nTIfsEPisRafak+HDLfHXnKBhV3vU5eqPcS3flIWqcxJWgXHXiey3YrpaNsanY5ei1VoYEbOzijuq9BA==,
-      }
-
-  lezer-elixir@1.1.3:
-    resolution:
-      {
-        integrity: sha512-Ymc58/WhxdZS9yEOlnKbF3rdeBdFcPm4OEm26KMqA1Za9vztXi7I5qwGw1KxYmm3Nv0iDHq//EQyBwSEzKG9Mg==,
       }
 
   lightningcss-android-arm64@1.33.0:
@@ -3232,12 +3074,6 @@ packages:
       }
     engines: { node: ">=14.16" }
 
-  style-mod@4.1.4:
-    resolution:
-      {
-        integrity: sha512-XXWIQt633/EpAFx8aZDOTjBzrCaGmhvEQlQo6MVPfa2OzO2cWo+4hV9h+6UkHYlXGfy+ODXKUdP7Pthmcu5ATw==,
-      }
-
   thread-stream@4.2.0:
     resolution:
       {
@@ -3474,12 +3310,6 @@ packages:
         optional: true
       jsdom:
         optional: true
-
-  w3c-keyname@2.2.8:
-    resolution:
-      {
-        integrity: sha512-dpojBhNsCNN7T82Tm7k26A6G9ML3NkhDsnw9n/eoxSRlVBB4CEtIQ/KTCLI2Fwf3ataSXRhYFkQi3SlnFwPvPQ==,
-      }
 
   which-module@2.0.1:
     resolution:
@@ -3721,30 +3551,6 @@ snapshots:
   "@biomejs/cli-win32-x64@2.6.2":
     optional: true
 
-  "@codemirror/language@6.12.4":
-    dependencies:
-      "@codemirror/state": 6.7.6
-      "@codemirror/view": 6.43.15
-      "@lezer/common": 1.5.1
-      "@lezer/highlight": 1.2.3
-      "@lezer/lr": 1.4.8
-      style-mod: 4.1.4
-
-  "@codemirror/legacy-modes@6.5.3":
-    dependencies:
-      "@codemirror/language": 6.12.4
-
-  "@codemirror/state@6.7.6":
-    dependencies:
-      "@marijn/find-cluster-break": 1.0.4
-
-  "@codemirror/view@6.43.15":
-    dependencies:
-      "@codemirror/state": 6.7.6
-      crelt: 1.0.7
-      style-mod: 4.1.4
-      w3c-keyname: 2.2.8
-
   "@esbuild/aix-ppc64@0.25.12":
     optional: true
 
@@ -3823,43 +3629,26 @@ snapshots:
   "@esbuild/win32-x64@0.25.12":
     optional: true
 
-  "@getpaseo/client@0.22.4":
+  "@getpaseo/client@0.23.2":
     dependencies:
-      "@getpaseo/protocol": 0.22.4
-      "@getpaseo/relay": 0.22.4
+      "@getpaseo/protocol": 0.23.2
+      "@getpaseo/relay": 0.23.2
+      "@noble/curves": 2.4.0
       ws: 8.23.2
       zod: 4.6.7
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
 
-  "@getpaseo/highlight@0.22.4":
+  "@getpaseo/highlight@0.23.2":
     dependencies:
-      "@codemirror/language": 6.12.4
-      "@codemirror/legacy-modes": 6.5.3
-      "@lezer/common": 1.5.1
-      "@lezer/cpp": 1.1.5
-      "@lezer/css": 1.3.1
-      "@lezer/go": 1.0.1
-      "@lezer/highlight": 1.2.3
-      "@lezer/html": 1.3.13
-      "@lezer/java": 1.1.3
-      "@lezer/javascript": 1.5.4
-      "@lezer/json": 1.0.3
-      "@lezer/lr": 1.4.8
-      "@lezer/markdown": 1.6.3
-      "@lezer/php": 1.0.5
-      "@lezer/python": 1.1.18
-      "@lezer/rust": 1.0.2
-      "@lezer/xml": 1.0.6
-      "@lezer/yaml": 1.0.4
-      lezer-elixir: 1.1.3
+      "@pierre/highlights": 0.7.0
 
-  "@getpaseo/plugin@0.22.4(@getpaseo/client@0.22.4)(@getpaseo/protocol@0.22.4)(react@19.3.1)(typescript@5.9.3)(zod@4.6.7)":
+  "@getpaseo/plugin@0.23.2(@getpaseo/client@0.23.2)(@getpaseo/protocol@0.23.2)(react@19.3.1)(typescript@5.9.3)(zod@4.6.7)":
     dependencies:
       "@agentclientprotocol/sdk": 1.4.0(zod@4.6.7)
-      "@getpaseo/client": 0.22.4
-      "@getpaseo/protocol": 0.22.4
+      "@getpaseo/client": 0.23.2
+      "@getpaseo/protocol": 0.23.2
       i18next: 26.3.0(typescript@5.9.3)
       react: 19.3.1
       use-sync-external-store: 1.6.0(react@19.3.1)
@@ -3867,11 +3656,11 @@ snapshots:
     transitivePeerDependencies:
       - typescript
 
-  "@getpaseo/plugin@0.22.4(@getpaseo/client@0.22.4)(@getpaseo/protocol@0.22.4)(react@19.3.1)(typescript@7.0.2)(zod@4.6.7)":
+  "@getpaseo/plugin@0.23.2(@getpaseo/client@0.23.2)(@getpaseo/protocol@0.23.2)(react@19.3.1)(typescript@7.0.2)(zod@4.6.7)":
     dependencies:
       "@agentclientprotocol/sdk": 1.4.0(zod@4.6.7)
-      "@getpaseo/client": 0.22.4
-      "@getpaseo/protocol": 0.22.4
+      "@getpaseo/client": 0.23.2
+      "@getpaseo/protocol": 0.23.2
       i18next: 26.3.0(typescript@7.0.2)
       react: 19.3.1
       use-sync-external-store: 1.6.0(react@19.3.1)
@@ -3879,12 +3668,12 @@ snapshots:
     transitivePeerDependencies:
       - typescript
 
-  "@getpaseo/protocol@0.22.4":
+  "@getpaseo/protocol@0.23.2":
     dependencies:
       semver: 7.8.5
       zod: 4.6.7
 
-  "@getpaseo/relay@0.22.4":
+  "@getpaseo/relay@0.23.2":
     dependencies:
       "@noble/ciphers": 2.4.0
       "@noble/curves": 2.4.0
@@ -3896,26 +3685,24 @@ snapshots:
       - bufferutil
       - utf-8-validate
 
-  "@getpaseo/server@0.22.4(@xterm/xterm@6.1.0-beta.337)(effect@4.0.0-rc.112)(react@19.3.1)":
+  "@getpaseo/server@0.23.2(effect@4.0.0-rc.112)(react@19.3.1)":
     dependencies:
       "@agentclientprotocol/sdk": 0.17.1(zod@4.6.7)
       "@anthropic-ai/claude-agent-sdk": 0.3.354(@anthropic-ai/sdk@0.104.2(zod@4.6.7))(@modelcontextprotocol/sdk@1.32.2(zod@4.6.7))(zod@4.6.7)
       "@anthropic-ai/sdk": 0.104.2(zod@4.6.7)
-      "@getpaseo/client": 0.22.4
-      "@getpaseo/highlight": 0.22.4
-      "@getpaseo/plugin": 0.22.4(@getpaseo/client@0.22.4)(@getpaseo/protocol@0.22.4)(react@19.3.1)(typescript@5.9.3)(zod@4.6.7)
-      "@getpaseo/protocol": 0.22.4
-      "@getpaseo/relay": 0.22.4
+      "@getpaseo/client": 0.23.2
+      "@getpaseo/highlight": 0.23.2
+      "@getpaseo/plugin": 0.23.2(@getpaseo/client@0.23.2)(@getpaseo/protocol@0.23.2)(react@19.3.1)(typescript@5.9.3)(zod@4.6.7)
+      "@getpaseo/protocol": 0.23.2
+      "@getpaseo/relay": 0.23.2
       "@isaacs/ttlcache": 2.1.4
       "@modelcontextprotocol/node": 2.1.2(@modelcontextprotocol/server@2.4.0)
       "@modelcontextprotocol/sdk": 1.32.2(zod@4.6.7)
       "@modelcontextprotocol/server": 2.4.0
+      "@noble/curves": 2.4.0
       "@opencode-ai/sdk": 1.14.46
       "@opencode/client": 2.0.10(effect@4.0.0-rc.112)
       "@silvia-odwyer/photon-node": 0.3.4
-      "@xterm/addon-serialize": 0.14.0
-      "@xterm/addon-unicode-graphemes": 0.5.0-beta.330(@xterm/xterm@6.1.0-beta.337)
-      "@xterm/headless": 6.1.0-beta.334
       ai: 5.0.78(zod@4.6.7)
       ajv: 8.20.0
       bcryptjs: 3.0.3
@@ -3950,7 +3737,6 @@ snapshots:
       zod: 4.6.7
     transitivePeerDependencies:
       - "@cfworker/json-schema"
-      - "@xterm/xterm"
       - bufferutil
       - effect
       - react
@@ -3973,95 +3759,6 @@ snapshots:
     dependencies:
       "@jridgewell/resolve-uri": 3.1.2
       "@jridgewell/sourcemap-codec": 1.6.0
-
-  "@lezer/common@1.5.1": {}
-
-  "@lezer/cpp@1.1.5":
-    dependencies:
-      "@lezer/common": 1.5.1
-      "@lezer/highlight": 1.2.3
-      "@lezer/lr": 1.4.8
-
-  "@lezer/css@1.3.1":
-    dependencies:
-      "@lezer/common": 1.5.1
-      "@lezer/highlight": 1.2.3
-      "@lezer/lr": 1.4.8
-
-  "@lezer/go@1.0.1":
-    dependencies:
-      "@lezer/common": 1.5.1
-      "@lezer/highlight": 1.2.3
-      "@lezer/lr": 1.4.8
-
-  "@lezer/highlight@1.2.3":
-    dependencies:
-      "@lezer/common": 1.5.1
-
-  "@lezer/html@1.3.13":
-    dependencies:
-      "@lezer/common": 1.5.1
-      "@lezer/highlight": 1.2.3
-      "@lezer/lr": 1.4.8
-
-  "@lezer/java@1.1.3":
-    dependencies:
-      "@lezer/common": 1.5.1
-      "@lezer/highlight": 1.2.3
-      "@lezer/lr": 1.4.8
-
-  "@lezer/javascript@1.5.4":
-    dependencies:
-      "@lezer/common": 1.5.1
-      "@lezer/highlight": 1.2.3
-      "@lezer/lr": 1.4.8
-
-  "@lezer/json@1.0.3":
-    dependencies:
-      "@lezer/common": 1.5.1
-      "@lezer/highlight": 1.2.3
-      "@lezer/lr": 1.4.8
-
-  "@lezer/lr@1.4.8":
-    dependencies:
-      "@lezer/common": 1.5.1
-
-  "@lezer/markdown@1.6.3":
-    dependencies:
-      "@lezer/common": 1.5.1
-      "@lezer/highlight": 1.2.3
-
-  "@lezer/php@1.0.5":
-    dependencies:
-      "@lezer/common": 1.5.1
-      "@lezer/highlight": 1.2.3
-      "@lezer/lr": 1.4.8
-
-  "@lezer/python@1.1.18":
-    dependencies:
-      "@lezer/common": 1.5.1
-      "@lezer/highlight": 1.2.3
-      "@lezer/lr": 1.4.8
-
-  "@lezer/rust@1.0.2":
-    dependencies:
-      "@lezer/common": 1.5.1
-      "@lezer/highlight": 1.2.3
-      "@lezer/lr": 1.4.8
-
-  "@lezer/xml@1.0.6":
-    dependencies:
-      "@lezer/common": 1.5.1
-      "@lezer/highlight": 1.2.3
-      "@lezer/lr": 1.4.8
-
-  "@lezer/yaml@1.0.4":
-    dependencies:
-      "@lezer/common": 1.5.1
-      "@lezer/highlight": 1.2.3
-      "@lezer/lr": 1.4.8
-
-  "@marijn/find-cluster-break@1.0.4": {}
 
   "@modelcontextprotocol/core@2.4.0":
     dependencies:
@@ -4177,6 +3874,8 @@ snapshots:
   "@opentelemetry/api@1.9.0": {}
 
   "@oxc-project/types@0.155.0": {}
+
+  "@pierre/highlights@0.7.0": {}
 
   "@pinojs/redact@0.4.0": {}
 
@@ -4325,16 +4024,6 @@ snapshots:
 
   "@vitest/spy@5.0.5": {}
 
-  "@xterm/addon-serialize@0.14.0": {}
-
-  "@xterm/addon-unicode-graphemes@0.5.0-beta.330(@xterm/xterm@6.1.0-beta.337)":
-    dependencies:
-      "@xterm/xterm": 6.1.0-beta.337
-
-  "@xterm/headless@6.1.0-beta.334": {}
-
-  "@xterm/xterm@6.1.0-beta.337": {}
-
   accepts@1.3.8:
     dependencies:
       mime-types: 2.1.35
@@ -4469,8 +4158,6 @@ snapshots:
     dependencies:
       object-assign: 4.1.1
       vary: 1.1.2
-
-  crelt@1.0.7: {}
 
   cross-spawn@7.0.6:
     dependencies:
@@ -4805,11 +4492,6 @@ snapshots:
   json-schema-typed@8.0.2: {}
 
   json-schema@0.4.0: {}
-
-  lezer-elixir@1.1.3:
-    dependencies:
-      "@lezer/highlight": 1.2.3
-      "@lezer/lr": 1.4.8
 
   lightningcss-android-arm64@1.33.0:
     optional: true
@@ -5317,8 +4999,6 @@ snapshots:
 
   strip-json-comments@5.0.3: {}
 
-  style-mod@4.1.4: {}
-
   thread-stream@4.2.0:
     dependencies:
       real-require: 1.0.0
@@ -5429,8 +5109,6 @@ snapshots:
       "@types/node": 22.20.5
     transitivePeerDependencies:
       - msw
-
-  w3c-keyname@2.2.8: {}
 
   which-module@2.0.1: {}
 
